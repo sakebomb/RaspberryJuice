@@ -66,6 +66,25 @@ export async function placeOnTop(bot, itemName, x, y, z) {
 	return withTimeout(bot.placeBlock(reference, new Vec3(0, 1, 0)));
 }
 
+/** Right-clicks the block at (x, y, z). Returns whether the server opened a window for it. */
+export async function opensWindow(bot, x, y, z) {
+	const block = bot.blockAt(new Vec3(x, y, z));
+	if (!block || block.name === 'air') throw new Error(`${bot.username}: nothing to open at ${x},${y},${z}`);
+	assertCanAct(bot, block);
+	const opened = new Promise((resolve) => bot.once('windowOpen', () => resolve(true)));
+	bot.activateBlock(block).catch(() => { });
+	const result = await Promise.race([opened, sleep(HAND_ACTION_TIMEOUT_MS).then(() => false)]);
+	if (bot.currentWindow) bot.closeWindow(bot.currentWindow);
+	return result;
+}
+
+/** Left-clicks the nearest entity of a type. Creative mode destroys an armor stand in one hit. */
+export function hitNearest(bot, name) {
+	const target = bot.nearestEntity((e) => e.name === name);
+	if (!target) throw new Error(`${bot.username} sees no ${name}`);
+	bot.attack(target);
+}
+
 async function withTimeout(promise) {
 	let timer;
 	const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(false), HAND_ACTION_TIMEOUT_MS); });
