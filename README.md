@@ -15,15 +15,13 @@ then `from raspberryjuice import Minecraft`. It covers blocks, the turtle **agen
 control**, and world/player commands. See [`client/README.md`](client/README.md).
 
 The plugin is listed as **RaspberryJuice Reloaded** on
-[Modrinth](https://modrinth.com/plugin/raspberryjuice-reloaded) and
 [Hangar](https://hangar.papermc.io/sakebomb/RaspberryJuice-Reloaded), and both Python clients are
 on PyPI.
 
 ## Quickstart
 
 1. **Install the plugin.** Grab `raspberryjuice-*.jar` from
-   [Modrinth](https://modrinth.com/plugin/raspberryjuice-reloaded),
-   [Hangar](https://hangar.papermc.io/sakebomb/RaspberryJuice-Reloaded), or the
+   [Hangar](https://hangar.papermc.io/sakebomb/RaspberryJuice-Reloaded) or the
    [latest release](https://github.com/sakebomb/RaspberryJuice/releases/latest) (or build it —
    see [Build](#build)) and drop it in your **Paper 26.2 or 26.3 / Java 25** server's `plugins/`
    folder, then start the server. It listens on `localhost:4711` by default. A new Paper 26.3
@@ -241,7 +239,7 @@ The plugin jar is produced at `target/raspberryjuice-*.jar`; drop it in your Pap
 
 ## Version history
 
- - 3.0.0 - first release on Modrinth, Hangar and PyPI; **breaking for classrooms:** `plots` needs a `player-tokens` entry per student; fixes for server freezes, token guessing, escaping a freeze and overhearing classmates' events; Paper 26.3; four more lesson scripts and lesson plans. See [CHANGELOG](CHANGELOG.md).
+ - 3.0.0 - first release on Hangar and PyPI; **breaking for classrooms:** `plots` needs a `player-tokens` entry per student; fixes for server freezes, token guessing, escaping a freeze and overhearing classmates' events; Paper 26.3; four more lesson scripts and lesson plans. See [CHANGELOG](CHANGELOG.md).
  - 2.1.1 - opt-in `protocol.escape` keeps commas and pipes in chat, signs and names (`entity.setName` keeps commas for every client); typed event records in the Python client; classroom sandbox state logged at startup. See [CHANGELOG](CHANGELOG.md).
  - 2.1.0 - programmable education platform: turtle **agent**, **entity/mob control**, world/player control, reactive events, and a typed **Python client** (`client/`); security hardening (per-session entity ownership incl. bulk removal, `auth-token` handshake, per-player `setPlayer` tokens + brute-force lockout, `enable-op-commands`, per-tick block budget, bounded socket I/O). See [CHANGELOG](CHANGELOG.md).
  - 2.0.0 - modernized fork: runs on Paper 26.2 / Java 25 (down through Paper 1.21); block layer ported off pre-1.13 numeric-ID APIs to Material/BlockData via a legacy-ID bridge (protocol unchanged); Adventure chat/sign APIs; security & concurrency hardening; JUnit 5 + MockBukkit test suite and CI
