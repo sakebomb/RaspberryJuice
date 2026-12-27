@@ -7,7 +7,7 @@ All notable changes to this project are documented here. This project roughly fo
 
 ## [3.0.0] — 2026-12-27
 
-The first release published to Modrinth, Hangar and PyPI.
+The first release published to Hangar and PyPI.
 
 A major version because classrooms that use `plots` must change their config before upgrading: see
 the first entry under Changed. Other servers can upgrade without changes unless they use
