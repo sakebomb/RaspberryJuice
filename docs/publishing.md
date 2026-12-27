@@ -15,6 +15,22 @@ A registry whose variable is unset is skipped, so the tag still produces the Git
 The two Python packages version independently. A tag that doesn't bump one of them skips the
 upload for that one (`skip-existing`).
 
+## Releasing
+
+Pushing the tag is the step you can't take back: PyPI never accepts the same version twice, and
+people may already have downloaded a jar you delete. Merging a release PR publishes nothing.
+
+1. Tag the merge commit of the release PR, once CI on `master` is green for that commit. The build
+   job runs the tests and checks the version files against the tag before anything is published.
+2. Edit the GitHub Release. Its notes are only a list of PR titles, so paste in the
+   `CHANGELOG.md` section, above all any breaking change. The registry listings link to this page.
+3. The registry jobs run side by side, so one can fail while the others publish. Fix the cause and
+   use **Re-run failed jobs** on that run. Don't start a new run: it would upload again to the
+   registries that already worked.
+
+For a bad release, publish a fixed patch version, then yank the bad one on PyPI and hide or delete
+it on Modrinth and Hangar.
+
 ## One-time setup
 
 ### Modrinth
