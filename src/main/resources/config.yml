@@ -45,12 +45,15 @@ auth-token: ''
 # Optional per-player bind secrets. auth-token controls WHO may connect; player-tokens controls
 # WHICH player a connection may bind to via setPlayer - and therefore whose reactive event feed
 # (moves/deaths/block breaks+places) it may observe. Leave EMPTY (default) and setPlayer(<name>)
-# binds by name with no token, as before - right for single-user / trusted servers.
+# binds by name with no token - right for single-user / trusted servers. REQUIRED once `plots`
+# (below) is set: every student needs an entry here, or setPlayer answers "Fail" for them.
 #
 # Set one entry per player (name: secret) to enforce authorization. Once this map is non-empty,
-# setPlayer is FAIL-CLOSED: a client must send setPlayer(<name>,<token>) and it succeeds only if
+# or plots is on, setPlayer is FAIL-CLOSED: a client must send setPlayer(<name>,<token>) and it succeeds only if
 # that player is listed AND the token matches. An unlisted player, a wrong token, or a missing
-# token all get "Fail" and bind to nobody. Hand each user only their own player's token so a
+# token all get "Fail" and change nothing. Use long random tokens: a short one can be guessed by
+# reconnecting (see max-connections-per-minute). Names are the ones setPlayer takes, same as in
+# plots. Hand each user only their own player's token so a
 # connection can observe only the player it owns. NOTE: the socket is not encrypted, so these
 # tokens (like auth-token) protect against unauthorized binding, not sniffing - tunnel the port.
 # Avoid commas in tokens: command arguments are split on commas and not escaped.
@@ -65,6 +68,8 @@ player-tokens: {}
 # coordinates only inside the plot of the player it bound with setPlayer. An unbound
 # session, or a bound player with no entry, cannot mutate the world or read coordinates
 # through the socket, and it no longer falls through to the host player.
+# Each student also needs an entry in player-tokens (above): a plot belongs to whoever
+# binds its name, so with plots on setPlayer always asks for that student's token.
 #
 # Coordinates are in the SAME space as `location` above — the numbers a client passes
 # to world.setBlock. They are NOT always F3 world coordinates.
@@ -79,7 +84,8 @@ player-tokens: {}
 # A present value that is not a map turns the sandbox on with nobody plotted.
 # Bukkit does not add this key to an existing config.yml; paste it in.
 plots: {}
-# Example, RELATIVE to spawn. Two 32x16x32 pads with a 16-block gap along X.
+# Example, RELATIVE to spawn. Two 32x16x32 pads with a 16-block gap along X. Uses the
+# player-tokens example above for the same two names.
 # plots:
 #   Alice: [0, 0, 0, 31, 15, 31]
 #   Bob: [48, 0, 0, 79, 15, 31]

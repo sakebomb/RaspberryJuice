@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.util.List;
+import java.util.Map;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -31,12 +32,14 @@ import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 /**
- * {@code /rj freeze} stops a bound socket without freezing the avatar (#18).
+ * {@code /rj freeze} stops that player's socket without freezing the avatar (#18). Where setPlayer
+ * needs a token it stops every unbound socket too.
  * Reads and polls still run. Mutations keep their existing reply and do not land.
  */
 class RemoteSessionFreezeTest {
 
 	private static final int ZOMBIE = 54;
+	private static final Map<String, String> TOKENS = Map.of("Alice", "alice-token", "Student", "student-token");
 
 	private static ServerMock server;
 	private static RaspberryJuicePlugin plugin;
@@ -48,6 +51,7 @@ class RemoteSessionFreezeTest {
 	static void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(TOKENS);
 		world = server.addSimpleWorld("rj-freeze");
 		alice = server.addPlayer("Alice");
 		student = server.addPlayer("Student");
@@ -62,6 +66,7 @@ class RemoteSessionFreezeTest {
 	void reset() {
 		plugin.clearFrozen();
 		plugin.installPlots(PlotBounds.ParsedPlots.off());
+		plugin.installPlayerTokens(TOKENS);
 		plugin.sessions.clear();
 	}
 
@@ -98,7 +103,7 @@ class RemoteSessionFreezeTest {
 	private RemoteSession boundAlice() throws Exception {
 		alicePlot();
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		return s;
 	}
 
@@ -177,8 +182,78 @@ class RemoteSessionFreezeTest {
 
 		assertTrue(server.dispatchCommand(server.getConsoleSender(), "rj freeze Alice"));
 		RemoteSession again = session();
-		assertEquals("1", send(again, "setPlayer(Alice)"));
+		assertEquals("1", send(again, "setPlayer(Alice,alice-token)"));
 		assertEquals("Fail", send(again, "world.spawnEntity(2,0,2," + ZOMBIE + ")"));
+	}
+
+	@Test
+	void unboundSocket_isFrozenWhileAnyoneIs_andBindingAnotherPlayerLiftsIt() throws Exception {
+		// plots off, so nothing but the freeze can refuse the unbound spawn
+		RemoteSession s = session();
+		assertTrue(server.dispatchCommand(server.getConsoleSender(), "rj freeze Alice"));
+		int before = zombies();
+		assertEquals("Fail", send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")"),
+			"Alice could reconnect and skip setPlayer");
+		assertEquals("Fail", send(s, "entity.setTile(999999,0,0,0)"));
+		assertEquals(before, zombies());
+
+		assertEquals("1", send(s, "setPlayer(Student,student-token)"));
+		assertTrue(Integer.parseInt(send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")")) > 0,
+			"a classmate who proves who they are is not frozen");
+	}
+
+	@Test
+	void withoutTokens_freezingOnePlayerLeavesUnboundScriptsAlone() throws Exception {
+		plugin.installPlayerTokens(Map.of());
+		RemoteSession s = session();
+		assertTrue(server.dispatchCommand(server.getConsoleSender(), "rj freeze Alice"));
+		assertTrue(Integer.parseInt(send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")")) > 0,
+			"classic scripts never call setPlayer, so this would stop the whole class");
+	}
+
+	@Test
+	void unfreeze_byTheOldOrTheNewListName_leavesNobodyFrozen() {
+		PlayerMock renamed = server.addPlayer("Renamed");
+		plugin.freeze(renamed);
+		renamed.playerListName(PlainText.component("Nick"));
+		assertTrue(plugin.unfreeze("Nick"));
+		assertFalse(plugin.isAnyoneFrozen());
+
+		plugin.freeze(renamed);
+		renamed.playerListName(PlainText.component("Other"));
+		student.playerListName(PlainText.component("Nick"));
+		assertTrue(plugin.unfreeze("Nick"));
+		assertFalse(plugin.isAnyoneFrozen(), "a namesake online must not leave the old entry behind");
+		student.playerListName(PlainText.component("Student"));
+	}
+
+	@Test
+	void unfreeze_reachesAStudentWhoLoggedOff() throws Exception {
+		PlayerMock leaver = server.addPlayer("Leaver");
+		assertTrue(server.dispatchCommand(server.getConsoleSender(), "rj freeze Leaver"));
+		leaver.disconnect();
+		RemoteSession s = session();
+		assertEquals("Fail", send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")"));
+		assertTrue(server.dispatchCommand(server.getConsoleSender(), "rj unfreeze Leaver"));
+		assertFalse(plugin.isFrozen(leaver.getUniqueId()));
+		assertTrue(Integer.parseInt(send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")")) > 0);
+	}
+
+	@Test
+	void freezeReply_warnsOnlyWhenNamesAreUnproven() {
+		plugin.installPlayerTokens(Map.of());
+		student.setOp(true);
+		while (student.nextMessage() != null) { } // the welcome broadcasts
+		assertTrue(server.dispatchCommand(student, "rj freeze Alice"));
+		assertEquals("Froze Alice's socket.", student.nextMessage());
+		String warning = student.nextMessage();
+		assertTrue(warning != null && warning.contains("player-tokens is empty"), warning);
+
+		plugin.installPlayerTokens(TOKENS);
+		assertTrue(server.dispatchCommand(student, "rj freeze Alice"));
+		assertEquals("Froze Alice's socket.", student.nextMessage());
+		assertEquals(null, student.nextMessage());
+		student.setOp(false);
 	}
 
 	@Test

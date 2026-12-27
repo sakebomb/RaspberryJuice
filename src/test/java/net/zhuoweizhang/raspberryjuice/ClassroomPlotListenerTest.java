@@ -56,6 +56,8 @@ class ClassroomPlotListenerTest {
 	static void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(java.util.Map.of(
+			"Alice", "Alice-token", "Bob", "Bob-token", "Carol", "Carol-token"));
 		world = server.addSimpleWorld("rj-listener");
 		world.setSpawnLocation(SPAWN_X, SPAWN_Y, SPAWN_Z);
 		plugin.refreshSandboxOrigin();
@@ -115,7 +117,7 @@ class ClassroomPlotListenerTest {
 	}
 
 	private void bind(RemoteSession s, String name) {
-		s.handleLine("setPlayer(" + name + ")");
+		s.handleLine("setPlayer(" + name + "," + name + "-token)");
 		List<String> sent = s.drainSentForTest();
 		assertEquals("1", sent.get(sent.size() - 1));
 	}

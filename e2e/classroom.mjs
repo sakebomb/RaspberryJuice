@@ -38,7 +38,9 @@ function pluginConfig() {
 		'port: 4711': `port: ${RJ_PORT}`,
 		'location: RELATIVE': 'location: ABSOLUTE',
 		'enable-op-commands: true': 'enable-op-commands: false',
-		'plots: {}': `plots:\n  Alice: [0, ${Y}, 0, 7, ${Y + 5}, 7]\n  Bob: [10, ${Y}, 0, 17, ${Y + 5}, 7]`,
+		'plots: {}': `plots:\n  Alice: [0, ${Y}, 0, 7, ${Y + 5}, 7]\n  Bob: [10, ${Y}, 0, 17, ${Y + 5}, 7]`
+			+ `\n  NoToken: [30, ${Y}, 0, 37, ${Y + 5}, 7]`,
+		'player-tokens: {}': 'player-tokens:\n  Alice: e2e-alice-token\n  Bob: e2e-bob-token',
 		"classroom-teacher-token: ''": `classroom-teacher-token: '${TOKEN}'`,
 	};
 	for (const [from, to] of Object.entries(edits)) {
@@ -80,8 +82,9 @@ async function setUp(server) {
 	}
 	const sa = await RjSocket.connect(RJ_PORT, REPLY_TIMEOUT_MS);
 	const sb = await RjSocket.connect(RJ_PORT, REPLY_TIMEOUT_MS);
-	check('Alice socket binds with setPlayer', (await sa.call('setPlayer(Alice)')) === '1');
-	check('Bob socket binds with setPlayer', (await sb.call('setPlayer(Bob)')) === '1');
+	check('Alice socket binds with her token', (await sa.call('setPlayer(Alice,e2e-alice-token)')) === '1');
+	check("Bob socket cannot bind Alice without her token", (await sb.call('setPlayer(Alice)')) === 'Fail');
+	check('Bob socket binds with his token', (await sb.call('setPlayer(Bob,e2e-bob-token)')) === '1');
 	await waitForBlock(alice, 10, Y, 3, 20_000);
 	await waitForBlock(bob, 7, Y, 3, 20_000);
 	return { alice, bob, sa, sb };
@@ -212,6 +215,8 @@ async function wireText({ alice, sa, sb }) {
 	alice.chat('gg | wp, ok');
 	const post = await pollUntil(sa, 'events.chat.posts()');
 	check('chat event escapes the message', post === `${aliceId},gg \\| wp\\, ok`, JSON.stringify(post));
+	const overheard = await sb.call('events.chat.posts()');
+	check("Bob's socket does not hear Alice's chat", overheard === '', JSON.stringify(overheard));
 
 	const bobPig = await sb.call(`world.spawnEntity(13,${Y},5,${PIG})`);
 	sb.send(`entity.setName(${bobPig},Bob, the Builder)`);
@@ -231,7 +236,9 @@ async function main() {
 		check('ViaVersion is enabled', server.lines.some((l) => /Enabling ViaVersion/.test(l)));
 		check('RaspberryJuice is enabled', server.lines.some((l) => /Enabling RaspberryJuice/.test(l)));
 		check('enable log reports the classroom sandbox',
-			server.lines.some((l) => l.includes('Classroom sandbox on: 2 valid plots, 0 skipped keys.')));
+			server.lines.some((l) => l.includes('Classroom sandbox on: 3 valid plots, 0 skipped keys.')));
+		check('startup log names the plotted student without a token',
+			server.lines.some((l) => l.includes('player-tokens has no entry for: NoToken.')));
 		world = await setUp(server);
 		await socketFences(world);
 		await handProtection(server, world);
