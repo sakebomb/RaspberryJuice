@@ -156,6 +156,9 @@ public class RemoteSession {
 	private int authFailures = 0;
 	private static final int MAX_AUTH_FAILURES = 3;
 
+	/** How long close() lets the output thread send its last lines; about one server tick. */
+	private static final int CLOSE_FLUSH_MS = 50;
+
 	// protocol.escape(1) opts this session into WireText escaping of free text (#59)
 	private boolean escapeText = false;
 
@@ -309,6 +312,7 @@ public class RemoteSession {
 		while ((message = inQueue.poll()) != null) {
 			inQueueSize.decrementAndGet();
 			handleLine(message);
+			if (closed) break; // a lockout closed the session; lines queued behind it must not run
 			processedCount++;
 			if (processedCount >= maxCommandsPerTick) {
 				plugin.getLogger().warning("Over " + maxCommandsPerTick +
@@ -1871,10 +1875,11 @@ public class RemoteSession {
 		minZ = pos1.getBlockZ() < pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 		maxZ = pos1.getBlockZ() >= pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 
-		for (int x = minX; x <= maxX; ++x) {
-			for (int z = minZ; z <= maxZ; ++z) {
-				for (int y = minY; y <= maxY; ++y) {
-					updateBlock(world, x, y, z, blockType, data);
+		// long counters: an int one wraps at Integer.MAX_VALUE, so `<= max` never ends there
+		for (long x = minX; x <= maxX; ++x) {
+			for (long z = minZ; z <= maxZ; ++z) {
+				for (long y = minY; y <= maxY; ++y) {
+					updateBlock(world, (int) x, (int) y, (int) z, blockType, data);
 				}
 			}
 		}
@@ -1893,10 +1898,11 @@ public class RemoteSession {
 		minZ = pos1.getBlockZ() < pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 		maxZ = pos1.getBlockZ() >= pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 
-		for (int y = minY; y <= maxY; ++y) {
-			 for (int x = minX; x <= maxX; ++x) {
-				 for (int z = minZ; z <= maxZ; ++z) {
-					blockData.append(LegacyBlocks.legacyId(world.getBlockAt(x, y, z))).append(",");
+		// long counters, for the same reason as setCuboid
+		for (long y = minY; y <= maxY; ++y) {
+			 for (long x = minX; x <= maxX; ++x) {
+				 for (long z = minZ; z <= maxZ; ++z) {
+					blockData.append(LegacyBlocks.legacyId(world.getBlockAt((int) x, (int) y, (int) z))).append(",");
 				}
 			}
 		}
@@ -2234,22 +2240,22 @@ public class RemoteSession {
 
 	public void close() {
 		if (closed) return;
+		closed = true;
 		running = false;
 		pendingRemoval = true;
 
 		// remove the agent marker so it doesn't orphan (close() runs on the main thread)
 		if (agent != null) { agent.remove(); agent = null; }
 
-		//wait for threads to stop
+		// This is the main thread, so every wait here freezes the server. Wake the output thread and
+		// give it a moment to send the last replies, then close the socket. Closing is what frees a
+		// thread blocked in read() or write(); joining first would wait out the full timeout on both.
 		try {
-			inThread.join(2000);
-			outThread.join(2000);
+			outThread.interrupt();
+			outThread.join(CLOSE_FLUSH_MS);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
-		catch (InterruptedException e) {
-			plugin.getLogger().warning("Failed to stop in/out thread");
-			e.printStackTrace();
-		}
-
 		try {
 			socket.close();
 		} catch (Exception e) {
@@ -2319,19 +2325,27 @@ public class RemoteSession {
 					}
 					out.flush();
 				} catch (Exception e) {
-					// if its running raise an error
+					// if its running raise an error; close() clears running, then interrupts poll()
 					if (running) {
 						e.printStackTrace();
 						running = false;
 					}
 				}
 			}
-			//close out buffer
+			// send what was queued before close(), such as the "Fail" that ends an auth lockout
 			try {
+				String line;
+				while ((line = outQueue.poll()) != null) {
+					out.write(line);
+					out.write('\n');
+				}
 				out.close();
 			} catch (Exception e) {
-				plugin.getLogger().warning("Failed to close out buffer");
-				e.printStackTrace();
+				// close() shuts the socket on a client that is not reading, so a failure then is expected
+				if (!closed) {
+					plugin.getLogger().warning("Failed to close out buffer");
+					e.printStackTrace();
+				}
 			}
 		}
 	}
