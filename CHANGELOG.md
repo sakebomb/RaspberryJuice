@@ -13,6 +13,14 @@ All notable changes to this project are documented here. This project roughly fo
 - **Paper 26.3 is supported.** The plugin builds against 26.3, and CI smoke-tests it on live 26.2
   and 26.3 servers. The released 2.1.1 jar also passes the in-game classroom test on 26.3.
 
+### Fixed
+- **A block range at the integer limit no longer hangs the server.** One `setBlocks` or
+  `getBlocks` call ending at 2147483647 looped forever, whatever the block caps were set to.
+- **Closing a connection no longer freezes the server.** A client that stopped reading its replies
+  held the main thread for 4 seconds when its session closed.
+- **A token lockout takes effect at once.** Commands already queued behind the third wrong token
+  are dropped instead of run.
+
 ## [2.1.1] — 2026-10-06
 
 The pre-announcement release: the first published to Modrinth, Hangar and PyPI.
