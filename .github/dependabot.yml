@@ -18,3 +18,14 @@ updates:
     directory: "/client"
     schedule:
       interval: weekly
+
+  - package-ecosystem: pip
+    directory: "/mcpi-client"
+    schedule:
+      interval: weekly
+
+  # In-game test harness
+  - package-ecosystem: npm
+    directory: "/e2e"
+    schedule:
+      interval: weekly
