@@ -44,6 +44,7 @@ class RemoteSessionSandboxCapTest {
 	static void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(java.util.Map.of("Alice", "alice-token"));
 		world = server.addSimpleWorld("rj-sandbox-cap-test");
 		server.addPlayer("Alice");
 		loadedMaxBlocks = plugin.getSandboxMaxBlocks();
@@ -106,7 +107,7 @@ class RemoteSessionSandboxCapTest {
 		alicePlot();
 		plugin.setSandboxMaxBlocks(50);
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		long blocks = s.blocksChargedForTest();
 		int chunks = s.chunksChargedForTest();
 

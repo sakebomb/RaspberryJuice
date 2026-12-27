@@ -39,18 +39,22 @@ final class ClassroomCommands implements CommandExecutor {
 	}
 
 	private void setFrozen(CommandSender sender, String name, boolean freeze) {
+		if (!freeze) {
+			sender.sendMessage(PlainText.component(plugin.unfreeze(name)
+				? "Unfroze " + name + "'s socket."
+				: "No online or frozen player named " + name + "."));
+			return;
+		}
 		Player target = plugin.getNamedPlayer(name);
 		if (target == null) {
 			sender.sendMessage(PlainText.component("No online player named " + name + "."));
 			return;
 		}
-		String who = PlainText.plain(target.playerListName());
-		if (freeze) {
-			plugin.freeze(target.getUniqueId());
-			sender.sendMessage(PlainText.component("Froze " + who + "'s socket."));
-		} else {
-			plugin.unfreeze(target.getUniqueId());
-			sender.sendMessage(PlainText.component("Unfroze " + who + "'s socket."));
+		plugin.freeze(target);
+		sender.sendMessage(PlainText.component("Froze " + name + "'s socket."));
+		if (!plugin.requiresPlayerToken()) {
+			sender.sendMessage(PlainText.component("player-tokens is empty, so this stops only scripts "
+				+ "that called setPlayer(" + name + "). One that names nobody, or another player, still runs."));
 		}
 	}
 

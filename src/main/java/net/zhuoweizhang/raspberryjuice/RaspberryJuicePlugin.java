@@ -2,7 +2,6 @@ package net.zhuoweizhang.raspberryjuice;
 
 import java.net.InetSocketAddress;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -85,9 +84,9 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 	// side-stepping the 3-strikes auth/setPlayer lockouts by just reconnecting for more guesses.
 	private ConnectionRateLimiter connectionRateLimiter;
 
-	// Per-player bind secrets from config (player-tokens: name -> token). Empty = per-player
-	// authorization disabled (setPlayer binds by name, as before). Non-empty = setPlayer is
-	// fail-closed: only a listed player, with its matching token, may be bound (#47).
+	// Per-player bind secrets from config (player-tokens: name -> token). Empty with plots off =
+	// per-player authorization disabled (setPlayer binds by name). Non-empty, or plots on =
+	// setPlayer is fail-closed: only a listed player, with its matching token, may be bound (#47).
 	private final java.util.Map<String, String> playerTokens = new java.util.HashMap<>();
 
 	// Classroom plots (#18). off() until onEnable. An empty map is not a sandbox.
@@ -106,8 +105,9 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 	private int sandboxOriginBlockY;
 	private int sandboxOriginBlockZ;
 
-	// Players whose socket is frozen. Main-thread only. Restart clears it. #18
-	private final Set<UUID> frozenPlayers = new HashSet<>();
+	// Players whose socket is frozen, with the list name they had then, so a teacher can unfreeze a
+	// student who logged off. Main-thread only. Restart clears it. #18
+	private final Map<UUID, String> frozenPlayers = new java.util.HashMap<>();
 
 	// Shared secret for socket classroom.freeze / unfreeze / reset. Empty = those commands Fail. #18
 	private String classroomTeacherToken;
@@ -144,14 +144,15 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 		return classroomTeacherToken == null ? "" : classroomTeacherToken;
 	}
 
-	// True when per-player authorization is in effect (the player-tokens map is non-empty). When
-	// false, setPlayer binds by name with no token (single-player / trusted deploys, unchanged).
-	public boolean isPlayerTokensConfigured() {
-		return !playerTokens.isEmpty();
+	// True when setPlayer needs the player's token: player-tokens has entries, or plots are on. A
+	// plot belongs to whoever binds its name, so without a token it would keep nobody out. When
+	// false, setPlayer binds by name (single-player / trusted deploys).
+	public boolean requiresPlayerToken() {
+		return isSandboxEnabled() || !playerTokens.isEmpty();
 	}
 
 	// The configured bind secret for a player name, or null if that player is not listed. A null
-	// return under isPlayerTokensConfigured() means "unlisted" -> not bindable (fail closed).
+	// return under requiresPlayerToken() means "unlisted" -> not bindable (fail closed).
 	public String getPlayerToken(String name) {
 		return playerTokens.get(name);
 	}
@@ -214,15 +215,24 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 	}
 
 	boolean isFrozen(UUID playerId) {
-		return playerId != null && frozenPlayers.contains(playerId);
+		return playerId != null && frozenPlayers.containsKey(playerId);
 	}
 
-	void freeze(UUID playerId) {
-		if (playerId != null) frozenPlayers.add(playerId);
+	boolean isAnyoneFrozen() {
+		return !frozenPlayers.isEmpty();
 	}
 
-	void unfreeze(UUID playerId) {
-		if (playerId != null) frozenPlayers.remove(playerId);
+	void freeze(Player player) {
+		frozenPlayers.put(player.getUniqueId(), PlainText.plain(player.playerListName()));
+	}
+
+	/** @return false when no online player and no frozen player has that name */
+	boolean unfreeze(String name) {
+		boolean wasFrozen = frozenPlayers.values().removeIf(frozen -> frozen.equals(name));
+		Player online = getNamedPlayer(name);
+		if (online == null) return wasFrozen;
+		frozenPlayers.remove(online.getUniqueId()); // the list name may have changed since the freeze
+		return true;
 	}
 
 	void clearFrozen() {
@@ -234,13 +244,28 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 		plots = parsed == null ? PlotBounds.ParsedPlots.off() : parsed;
 	}
 
+	/** Test hook. Production load is {@link #readPlayerTokens} from {@code onEnable}. */
+	void installPlayerTokens(Map<String, String> tokens) {
+		playerTokens.clear();
+		playerTokens.putAll(tokens);
+	}
+
+	// Plots need a token per student. Names the students who have none, never a token. Null when fine.
+	static String missingTokenWarning(Set<String> plotted, Set<String> withToken) {
+		java.util.List<String> missing = plotted.stream().filter(name -> !withToken.contains(name)).toList();
+		if (missing.isEmpty()) return null;
+		return "plots is on but player-tokens has no entry for: " + String.join(", ", missing)
+			+ ". setPlayer answers Fail for them until each has a token.";
+	}
+
 	void setLockWorldRules(boolean lock) {
 		sandboxLockWorldRules = lock;
 	}
 
 	// Parse the player-tokens config section (name -> token) into a map. Null section (key absent
-	// or empty "{}") or blank-valued entries yield no authorization for that name - so an empty or
-	// mistyped section leaves per-player authz OFF rather than silently locking everyone out. #47
+	// or empty "{}") or blank-valued entries yield no authorization for that name - so with plots
+	// off, an empty or mistyped section leaves per-player authz OFF rather than silently locking
+	// everyone out. With plots on, a name missing here cannot bind (missingTokenWarning says so). #47
 	static java.util.Map<String, String> readPlayerTokens(org.bukkit.configuration.ConfigurationSection section) {
 		java.util.Map<String, String> tokens = new java.util.HashMap<>();
 		if (section == null) return tokens;
@@ -322,16 +347,17 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 		int maxConnectionsPerMinute = this.getConfig().getInt("max-connections-per-minute", 60);
 		connectionRateLimiter = new ConnectionRateLimiter(maxConnectionsPerMinute, 60_000L);
 
-		//per-player bind secrets (player-tokens: name -> token). Empty = per-player authz off.
-		//When set, setPlayer is fail-closed: only a listed player with its matching token binds (#47).
-		playerTokens.clear();
-		playerTokens.putAll(readPlayerTokens(this.getConfig().getConfigurationSection("player-tokens")));
+		//per-player bind secrets (player-tokens: name -> token). Empty = per-player authz off, unless
+		//plots are on. Otherwise setPlayer binds only a listed player with its matching token (#47).
+		installPlayerTokens(readPlayerTokens(this.getConfig().getConfigurationSection("player-tokens")));
 
 		plots = PlotBounds.readPlots(this.getConfig());
 		for (String warning : plots.warnings) {
 			getLogger().warning(warning);
 		}
 		getLogger().info(plots.summary());
+		String missingTokens = missingTokenWarning(plots.byName.keySet(), playerTokens.keySet());
+		if (missingTokens != null) getLogger().warning(missingTokens);
 		sandboxLockWorldRules = this.getConfig().getBoolean("sandbox-lock-world-rules", true);
 		sandboxMaxBlocks = (int) normalizeSandboxCap("sandbox-max-blocks",
 			this.getConfig().getInt("sandbox-max-blocks", 0), getLogger()::warning);
@@ -421,22 +447,29 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		for (RemoteSession session: sessions) {
-			session.queuePlayerInteractEvent(event);
+			if (hearsClassicEvent(session, event.getPlayer())) session.queuePlayerInteractEvent(event);
 		}
+	}
+
+	// Block hits, chat and projectile hits reach every session in classic mcpi, and still do with
+	// plots off. In a classroom each session gets only its own player's. Chat calls this off the
+	// main thread. A null actor (a skeleton's arrow) is nobody's.
+	private boolean hearsClassicEvent(RemoteSession session, Player actor) {
+		return !isSandboxEnabled() || allowGlobalEvents || session.isForCurrentPlayer(actor);
 	}
 
 	@EventHandler(ignoreCancelled=true)
 	public void onChatPosted(AsyncChatEvent event) {
 		for (RemoteSession session: sessions) {
-			session.queueChatPostedEvent(event);
+			if (hearsClassicEvent(session, event.getPlayer())) session.queueChatPostedEvent(event);
 		}
 	}
 	
 	@EventHandler(ignoreCancelled=true)
 	public void onProjectileHit(ProjectileHitEvent event) {
-
+		Player shooter = event.getEntity().getShooter() instanceof Player player ? player : null;
 		for (RemoteSession session: sessions) {
-			session.queueProjectileHitEvent(event);
+			if (hearsClassicEvent(session, shooter)) session.queueProjectileHitEvent(event);
 		}
 	}
 

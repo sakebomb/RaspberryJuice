@@ -9,14 +9,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.net.Socket;
 import java.net.SocketAddress;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,14 +29,14 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
  * Per-player authorization for setPlayer (#47). auth-token gates WHO may connect; player-tokens
  * gates WHICH player a connection may bind to (and thus whose reactive event feed it may observe).
  *
- * <p>Contract: when the player-tokens map is EMPTY (default), setPlayer(name) binds by name with no
- * token - single-player / trusted deploys are unchanged. When the map is NON-EMPTY the bind is
- * fail-closed: it succeeds only if the named player is listed AND the supplied token matches
- * (setPlayer(name,token)); an unlisted player or a wrong/missing token gets "Fail" and leaves the
- * session bound to nobody, so it cannot observe that player's feed.
+ * <p>Contract: when the player-tokens map is EMPTY (default) and plots are off, setPlayer(name) binds
+ * by name with no token - single-player / trusted deploys are unchanged. When the map is NON-EMPTY,
+ * or plots are on, the bind is fail-closed: it succeeds only if the named player is listed AND the
+ * supplied token matches (setPlayer(name,token)); an unlisted player or a wrong/missing token gets
+ * "Fail" and leaves the session bound to nobody, so it cannot observe that player's feed.
  *
  * <p>Per-test MockBukkit lifecycle so each test controls exactly who is online and what the
- * player-tokens map holds (set on the loaded plugin via reflection, cleared on teardown).
+ * player-tokens map holds.
  */
 class RemoteSessionPlayerAuthTest {
 
@@ -58,12 +59,14 @@ class RemoteSessionPlayerAuthTest {
 		MockBukkit.unmock();
 	}
 
-	@SuppressWarnings("unchecked")
-	private void setPlayerTokens(Map<String, String> tokens) throws Exception {
-		Field f = RaspberryJuicePlugin.class.getDeclaredField("playerTokens");
-		f.setAccessible(true);
-		((Map<String, String>) f.get(plugin)).clear();
-		((Map<String, String>) f.get(plugin)).putAll(tokens);
+	private void setPlayerTokens(Map<String, String> tokens) {
+		plugin.installPlayerTokens(tokens);
+	}
+
+	private void alicePlot() throws Exception {
+		YamlConfiguration cfg = new YamlConfiguration();
+		cfg.loadFromString("plots:\n  Alice: [0, 0, 0, 31, 15, 31]\n");
+		plugin.installPlots(PlotBounds.readPlots(cfg));
 	}
 
 	private static final class TestSession extends RemoteSession {
@@ -93,6 +96,46 @@ class RemoteSessionPlayerAuthTest {
 		server.addPlayer("Bob");
 		assertEquals("1", send(s, "setPlayer(Alice)"),
 			"with no player-tokens configured, setPlayer must bind by name as before");
+	}
+
+	// ---- plots on: a token is required even with player-tokens empty --------
+
+	@Test
+	void plotsOn_withoutPlayerTokens_nobodyBindsByName() throws Exception {
+		alicePlot();
+		RemoteSession s = session();
+		server.addPlayer("Alice");
+		assertEquals("Fail", send(s, "setPlayer(Alice)"), "a name alone must not open Alice's plot");
+		assertEquals("Fail", send(s, "world.spawnEntity(1,0,1,54)"));
+	}
+
+	@Test
+	void plotsOn_withAToken_onlyTheTokenBinds() throws Exception {
+		alicePlot();
+		setPlayerTokens(Map.of("Alice", "s3cret"));
+		RemoteSession s = session();
+		server.addPlayer("Alice");
+		assertEquals("Fail", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,s3cret)"));
+	}
+
+	@Test
+	void takingAClassmatesListName_stillNeedsTheClassmatesToken() throws Exception {
+		alicePlot();
+		setPlayerTokens(Map.of("Alice", "s3cret", "Mallory", "mine"));
+		RemoteSession s = session();
+		server.addPlayer("Mallory").playerListName(PlainText.component("Alice"));
+		assertEquals("Fail", send(s, "setPlayer(Alice,mine)"));
+		assertEquals(null, s.boundNameForTest());
+	}
+
+	@Test
+	void missingTokenWarning_namesOnlyPlottedPlayersWithoutAToken() {
+		assertEquals(null, RaspberryJuicePlugin.missingTokenWarning(Set.of("Alice"), Set.of("Alice", "Teacher")));
+		assertEquals(null, RaspberryJuicePlugin.missingTokenWarning(Set.of(), Set.of()));
+		String warning = RaspberryJuicePlugin.missingTokenWarning(Set.of("Alice", "Bob"), Set.of("Alice"));
+		assertTrue(warning.contains("Bob"), warning);
+		assertFalse(warning.contains("Alice"), warning);
 	}
 
 	// ---- player-tokens configured: fail-closed, AC #1 & #2 ------------------
@@ -212,21 +255,21 @@ class RemoteSessionPlayerAuthTest {
 		send(s, "setPlayer(Alice,wrong2)");
 		assertEquals(0, s.closeCount, "two failures must not trip the lockout");
 		send(s, "setPlayer(Alice,wrong3)");
-		assertEquals(1, s.closeCount, "the third consecutive failed authorization must close the connection");
+		assertEquals(1, s.closeCount, "the third failed authorization must close the connection");
 	}
 
 	@Test
-	void successfulBind_resetsFailureCounter() throws Exception {
-		setPlayerTokens(Map.of("Alice", "s3cret"));
+	void bindingWithYourOwnToken_doesNotBuyMoreGuessesAtAClassmates() throws Exception {
+		setPlayerTokens(Map.of("Alice", "s3cret", "Mallory", "mine"));
 		LockoutSession s = lockoutSession();
 		server.addPlayer("Alice");
+		server.addPlayer("Mallory");
 		send(s, "setPlayer(Alice,wrong1)");
 		send(s, "setPlayer(Alice,wrong2)");
-		assertEquals("1", send(s, "setPlayer(Alice,s3cret)"), "correct token must still bind");
-		// counter reset by the success -> two more wrong attempts stay under the threshold
+		assertEquals("1", send(s, "setPlayer(Mallory,mine)"), "correct token must still bind");
+		assertEquals(0, s.closeCount);
 		send(s, "setPlayer(Alice,wrong3)");
-		send(s, "setPlayer(Alice,wrong4)");
-		assertEquals(0, s.closeCount, "a successful bind must reset the failure counter");
+		assertEquals(1, s.closeCount, "the third wrong token closes, whatever was bound in between");
 	}
 
 	@Test
