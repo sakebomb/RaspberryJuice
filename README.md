@@ -1,6 +1,6 @@
 > **_NOTE:_** This is a modernized fork of the (end-of-life) upstream
 > [zhuowei/RaspberryJuice](https://github.com/zhuowei/RaspberryJuice). It has been updated to
-> build and run on the latest **Paper 26.2** servers and **Java 25**, verified end-to-end.
+> build and run on **Paper 26.2 and 26.3** servers and **Java 25**, verified end-to-end.
 > Existing Python `mcpi` scripts keep working unchanged: legacy numeric block/entity ids are
 > bridged to the modern `BlockData` API via Bukkit's built-in legacy conversion. See
 > [`docs/modernization-notes.md`](docs/modernization-notes.md) for details.
@@ -25,8 +25,9 @@ on PyPI.
    [Modrinth](https://modrinth.com/plugin/raspberryjuice-reloaded),
    [Hangar](https://hangar.papermc.io/sakebomb/RaspberryJuice-Reloaded), or the
    [latest release](https://github.com/sakebomb/RaspberryJuice/releases/latest) (or build it —
-   see [Build](#build)) and drop it in your **Paper 26.2 / Java 25** server's `plugins/` folder,
-   then start the server. It listens on `localhost:4711` by default.
+   see [Build](#build)) and drop it in your **Paper 26.2 or 26.3 / Java 25** server's `plugins/`
+   folder, then start the server. It listens on `localhost:4711` by default. A new Paper 26.3
+   server has its whitelist on, so run `whitelist add <your name>` in the console before you join.
 2. **Install the Python client.**
 
    ```bash
@@ -224,7 +225,7 @@ also bundled at [`src/main/resources/mcpi`](src/main/resources/mcpi).
 
 ## Build
 
-Requires **JDK 25** (Paper 26.2 is compiled to Java 25 bytecode). A Maven Wrapper is
+Requires **JDK 25** (Paper 26.3 is compiled to Java 25 bytecode). A Maven Wrapper is
 included, so you don't need a system Maven install.
 
 ```

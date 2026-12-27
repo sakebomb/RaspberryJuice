@@ -1,4 +1,4 @@
-// In-game end-to-end test for the #18 classroom sandbox. Boots Paper 26.2 with the built plugin,
+// In-game end-to-end test for the #18 classroom sandbox. Boots Paper 26.3 with the built plugin,
 // joins two players (Alice, Bob) whose plots sit two blocks apart, and checks every protection
 // against the live server: socket fences, the break/place listener, freeze, reset, and the socket
 // teacher token. Run e2e/setup.sh first. Exit code 0 = every check passed.

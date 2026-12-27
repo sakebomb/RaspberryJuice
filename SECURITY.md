@@ -161,8 +161,8 @@ untrusted network, add a tunnel.
 
 ## Supported versions
 
-Security fixes land on `master` and ship in the next release. The `2.x` line (Paper 26.2 /
-Java 25) is the supported line; older lines are not maintained.
+Security fixes land on `master` and ship in the next release. The `2.x` line (Paper 26.2
+and 26.3 / Java 25) is the supported line; older lines are not maintained.
 
 ## Reporting a vulnerability
 

@@ -75,9 +75,14 @@ jobs:
           if-no-files-found: error
 
   integration:
-    name: Live smoke on Paper 26.2 (LegacyBlocks bridge)
+    name: Live smoke on Paper ${{ matrix.paper }} (LegacyBlocks bridge)
     runs-on: ubuntu-latest
     needs: build-test
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with MC_VERSIONS in release.yml: these are the versions we say we support.
+        paper: ['26.2', '26.3']
     steps:
       - uses: actions/checkout@v7
 
@@ -93,10 +98,10 @@ jobs:
           chmod +x mvnw
           ./mvnw -B -q package -DskipTests
 
-      - name: Download latest Paper 26.2 server
+      - name: Download latest Paper ${{ matrix.paper }} server
         run: |
           set -euo pipefail
-          url=$(curl -sf "https://fill.papermc.io/v3/projects/paper/versions/26.2/builds/latest" \
+          url=$(curl -sf "https://fill.papermc.io/v3/projects/paper/versions/${{ matrix.paper }}/builds/latest" \
                 -H "User-Agent: raspberryjuice-ci/1.0" \
                 | python3 -c "import sys,json; print(json.load(sys.stdin)['downloads']['server:default']['url'])")
           echo "Downloading Paper from $url"
@@ -156,12 +161,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: paper-server-log
+          name: paper-server-log-${{ matrix.paper }}
           path: server/run.log
           if-no-files-found: ignore
 
   e2e-classroom:
-    name: In-game classroom e2e on Paper 26.2
+    name: In-game classroom e2e on Paper 26.3
     runs-on: ubuntu-latest
     needs: build-test
     timeout-minutes: 15

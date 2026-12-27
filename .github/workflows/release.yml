@@ -23,8 +23,11 @@ permissions:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
-  # Minecraft versions this release is verified on. Update when a release is tested on a new one.
-  MC_VERSIONS: '26.2'
+  # Minecraft versions this release is verified on, one per line. Update when a release is tested
+  # on a new one, and keep the smoke matrix in ci.yml in step.
+  MC_VERSIONS: |-
+    26.2
+    26.3
 
 jobs:
   build:
@@ -114,6 +117,8 @@ jobs:
           changelog: See https://github.com/${{ github.repository }}/releases/tag/${{ env.TAG }}
           loaders: paper
           game-versions: ${{ env.MC_VERSIONS }}
+          # The default filter also applies min-major and min-minor, which can drop listed versions.
+          game-version-filter: releases
           java: 25
 
   hangar:
@@ -137,7 +142,7 @@ jobs:
         env:
           HANGAR_API_KEY: ${{ secrets.HANGAR_API_KEY }}
           HANGAR_PROJECT: ${{ vars.HANGAR_PROJECT }}
-        run: scripts/hangar-publish.sh plugin/raspberryjuice-*.jar "${TAG#v}" "$MC_VERSIONS"
+        run: scripts/hangar-publish.sh plugin/raspberryjuice-*.jar "${TAG#v}" "$(paste -sd, <<<"$MC_VERSIONS")"
 
   python-dist:
     name: Build ${{ matrix.package }} distribution

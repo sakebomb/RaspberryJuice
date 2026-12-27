@@ -25,7 +25,8 @@ export class PaperServer {
 		writeFileSync(join(this.dir, 'ops.json'), '[]\n');
 		writeFileSync(join(this.dir, 'eula.txt'), 'eula=true\n');
 		writeFileSync(join(this.dir, 'server.properties'), [
-			'online-mode=false', 'level-type=minecraft\\:flat', 'difficulty=peaceful',
+			// Paper 26.3 turns the whitelist on by default, which would kick the bots.
+			'online-mode=false', 'white-list=false', 'level-type=minecraft\\:flat', 'difficulty=peaceful',
 			'spawn-protection=0', 'spawn-monsters=false', 'spawn-animals=false', 'spawn-npcs=false',
 			'view-distance=4', 'simulation-distance=4', `server-port=${this.mcPort}`,
 			'max-players=4', 'motd=RaspberryJuice e2e',
