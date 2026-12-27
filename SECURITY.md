@@ -58,7 +58,10 @@ a teaching/scripting bridge — but it means:
     true. Breaking, placing, or emptying or filling a bucket on a block inside another
     student's plot is cancelled. Gaps, the classroom shell, and a shared overlap stay
     allowed for the students who own that overlap. Flint and steel, spawn eggs, pistons,
-    explosions, and fluid flow after a legal bucket are not stopped. Keep eight blocks between plot edges for water,
+    explosions, and fluid flow after a legal bucket are not stopped. Neither is using what is
+    already in another student's plot by hand: opening chests and taking items, doors, levers,
+    signs, item frames, and armor stands. Over the socket, `entity.getHealth`, `entity.getName`
+    and the `entity` direction, rotation and pitch reads work on any entity id, in any plot. Keep eight blocks between plot edges for water,
     and at least two for pistons. Overlapping plots are shared, and `/rj reset` of either
     plot wipes the shared cells.
   - **Classroom volume and command caps** — `sandbox-max-blocks`, `sandbox-max-blocks-per-tick`,

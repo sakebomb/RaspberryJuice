@@ -15,6 +15,22 @@ A registry whose variable is unset is skipped, so the tag still produces the Git
 The two Python packages version independently. A tag that doesn't bump one of them skips the
 upload for that one (`skip-existing`).
 
+## Releasing
+
+Pushing the tag is the step you can't take back: PyPI never accepts the same version twice, and
+people may already have downloaded a jar you delete. Merging a release PR publishes nothing.
+
+1. Tag the merge commit of the release PR, once CI on `master` is green for that commit. The build
+   job runs the tests and checks the version files against the tag before anything is published.
+2. Edit the GitHub Release. Its notes are only a list of PR titles, so paste in the
+   `CHANGELOG.md` section, above all any breaking change. The registry listings link to this page.
+3. The registry jobs run side by side, so one can fail while the others publish. Fix the cause and
+   use **Re-run failed jobs** on that run. Don't start a new run: it would upload again to the
+   registries that already worked.
+
+For a bad release, publish a fixed patch version, then yank the bad one on PyPI and hide or delete
+it on Modrinth and Hangar.
+
 ## One-time setup
 
 ### Modrinth
@@ -38,7 +54,7 @@ upload for that one (`skip-existing`).
 3. Add the secret `HANGAR_API_KEY`, plus the variable `HANGAR_PROJECT` set to the project slug.
 
 To test the upload by hand: `HANGAR_API_KEY=… HANGAR_PROJECT=… scripts/hangar-publish.sh
-target/raspberryjuice-2.1.1.jar 2.1.1 26.2,26.3`.
+target/raspberryjuice-3.0.0.jar 3.0.0 26.2,26.3`.
 
 ### PyPI
 
@@ -53,9 +69,9 @@ target/raspberryjuice-2.1.1.jar 2.1.1 26.2,26.3`.
 
 ## Publishing an existing release
 
-To publish a tag that was released before a registry was set up (for example, v2.1.1, the first
-release with this workflow), run **Actions → Release → Run workflow** on `master` with that tag
-as input, or run `gh workflow run release.yml --ref master -f tag=v2.1.1`. Run it from `master`, not from the
+To publish a tag that was released before a registry was set up (for example, v3.0.0),
+run **Actions → Release → Run workflow** on `master` with that tag
+as input, or run `gh workflow run release.yml --ref master -f tag=v3.0.0`. Run it from `master`, not from the
 tag: the workflow and the Hangar script come from the selected ref, and older tags don't have
 them. It rebuilds from the tag and publishes to every configured registry. It does not touch
 the existing GitHub Release.

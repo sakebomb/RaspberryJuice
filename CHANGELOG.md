@@ -5,6 +5,13 @@ All notable changes to this project are documented here. This project roughly fo
 
 ## [Unreleased]
 
+## [3.0.0] — 2026-12-26
+
+A major version because classrooms that use `plots` must change their config before upgrading: see
+the first entry under Changed. Other servers can upgrade without changes unless they use
+`player-tokens` together with a plugin that renames players in the player list. The
+`raspberryjuice-mcpi` client cannot send player tokens, so use the `raspberryjuice` client with plots.
+
 ### Added
 - **Lesson scripts.** Four more runnable lessons in `client/examples/`: a pyramid (nested loops), a house (a function), a door toggled by hitting a gold block, and a reaction game that times a chat reply. (#17)
 - **Lesson plans.** Teacher notes for the eight scripts in `client/examples/`, in teaching order, in [`docs/lessons.md`](docs/lessons.md). (#17)

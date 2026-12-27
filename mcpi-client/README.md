@@ -55,7 +55,7 @@ mc.setBlocks(0, 0, 0, 5, 5, 5, block.STONE.id)
 
 `Minecraft.create()` speaks the plain, unauthenticated mcpi protocol — it's meant for the
 common single-user / classroom-LAN case (server on `localhost`). If your server sets an
-`auth-token` or per-player `player-tokens`, use the [`raspberryjuice` client](https://github.com/sakebomb/RaspberryJuice/tree/master/client) (which
+`auth-token`, per-player `player-tokens` or classroom `plots`, use the [`raspberryjuice` client](https://github.com/sakebomb/RaspberryJuice/tree/master/client) (which
 supports tokens) or tunnel the port; see the server's `SECURITY.md`.
 
 On a RaspberryJuice server that supports it, `Minecraft.create()` turns on text escaping, so
