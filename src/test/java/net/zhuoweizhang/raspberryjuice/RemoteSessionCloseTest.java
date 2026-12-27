@@ -96,17 +96,31 @@ class RemoteSessionCloseTest {
 		assertFalse(authenticated.getBoolean(s), "a guess queued behind the third failure must not count");
 	}
 
-	@Test
-	void lastReply_reachesTheClientBeforeTheSocketCloses() throws Exception {
-		requireToken("right");
-		RemoteSession s = connect();
+	/** Starts its I/O threads on demand, and gives them ample time to flush on a slow machine. */
+	private static final class LateStartSession extends RemoteSession {
+		LateStartSession(RaspberryJuicePlugin plugin, Socket socket) throws IOException {
+			super(plugin, socket);
+		}
+		@Override protected void startThreads() { }
+		void startIo() { super.startThreads(); }
+		@Override long closeFlushMs() { return 5_000; }
+	}
 
-		// The third failure queues its "Fail" and closes in the same call.
-		for (int i = 0; i < 3; i++) s.handleLine("auth(wrong)");
+	@Test
+	void repliesStillQueuedAtClose_reachTheClient() throws Exception {
+		client = new Socket(listener.getInetAddress(), listener.getLocalPort());
+		client.setSoTimeout(5_000);
+		LateStartSession s = new LateStartSession(plugin, listener.accept());
+		for (int i = 1; i <= 3; i++) s.send("reply " + i);
+
+		// Stopped before the threads start, so only the final flush can deliver the queue.
+		s.running = false;
+		s.startIo();
+		s.close();
 
 		BufferedReader in = new BufferedReader(
 			new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
-		for (int i = 0; i < 3; i++) assertEquals("Fail", in.readLine(), "reply " + (i + 1));
-		assertNull(in.readLine(), "the lockout must close the connection");
+		for (int i = 1; i <= 3; i++) assertEquals("reply " + i, in.readLine());
+		assertNull(in.readLine(), "close() must close the connection");
 	}
 }

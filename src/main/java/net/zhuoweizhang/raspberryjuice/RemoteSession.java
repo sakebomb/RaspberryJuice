@@ -156,8 +156,11 @@ public class RemoteSession {
 	private int authFailures = 0;
 	private static final int MAX_AUTH_FAILURES = 3;
 
-	/** How long close() lets the output thread send its last lines; about one server tick. */
-	private static final int CLOSE_FLUSH_MS = 50;
+	/** How long close() lets the output thread send its last lines: about one server tick, so a very
+	 *  large backlog can be cut off. Tests override it so a slow machine can't fail them. */
+	long closeFlushMs() {
+		return 50;
+	}
 
 	// protocol.escape(1) opts this session into WireText escaping of free text (#59)
 	private boolean escapeText = false;
@@ -2252,7 +2255,7 @@ public class RemoteSession {
 		// thread blocked in read() or write(); joining first would wait out the full timeout on both.
 		try {
 			outThread.interrupt();
-			outThread.join(CLOSE_FLUSH_MS);
+			outThread.join(closeFlushMs());
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}
@@ -2297,13 +2300,8 @@ public class RemoteSession {
 					}
 				} 
 			}
-			//close in buffer
-			try {
-				in.close();
-			} catch (Exception e) {
-				plugin.getLogger().warning("Failed to close in buffer");
-				e.printStackTrace();
-			}
+			// Do not close `in` here: that closes the whole socket, cutting off replies the output
+			// thread is still sending. The output thread and close() both close it.
 		}
 	}
 

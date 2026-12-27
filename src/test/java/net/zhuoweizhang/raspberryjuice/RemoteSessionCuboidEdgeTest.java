@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,14 +63,32 @@ class RemoteSessionCuboidEdgeTest {
 		assertEquals(1, blocksTouchedBy("world.getBlocks(" + box + ")"));
 	}
 
-	private static int blocksTouchedBy(String command) throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = { X_EDGE, Y_EDGE, Z_EDGE })
+	void oneBlockPlotReset_atTheIntegerEdge_touchesOneBlock(String box) throws Exception {
+		YamlConfiguration config = new YamlConfiguration();
+		config.loadFromString("plots:\n  Alice: [" + box + "]\n");
+		PlotBounds plot = PlotBounds.readPlots(config).byName.values().iterator().next();
 		AtomicInteger touched = new AtomicInteger();
+
+		PlotReset.fill(oneBlockWorld(touched), plot, mock(RaspberryJuicePlugin.class), mock(BlockData.class));
+
+		assertEquals(1, touched.get());
+	}
+
+	private static World oneBlockWorld(AtomicInteger touched) {
 		Block block = mock(Block.class);
 		World world = mock(World.class);
 		when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(call -> {
 			if (touched.incrementAndGet() > 1) throw new IllegalStateException("ran past the cuboid");
 			return block;
 		});
+		return world;
+	}
+
+	private static int blocksTouchedBy(String command) throws Exception {
+		AtomicInteger touched = new AtomicInteger();
+		World world = oneBlockWorld(touched);
 		RemoteSession s = new RemoteSession(plugin, new FakeSocket()) {
 			@Override protected void startThreads() { }
 		};
