@@ -5,7 +5,9 @@ All notable changes to this project are documented here. This project roughly fo
 
 ## [Unreleased]
 
-## [3.0.0] — 2026-12-26
+## [3.0.0] — 2026-12-27
+
+The first release published to Modrinth, Hangar and PyPI.
 
 A major version because classrooms that use `plots` must change their config before upgrading: see
 the first entry under Changed. Other servers can upgrade without changes unless they use
@@ -47,7 +49,7 @@ the first entry under Changed. Other servers can upgrade without changes unless 
 
 ## [2.1.1] — 2026-10-06
 
-The pre-announcement release: the first published to Modrinth, Hangar and PyPI.
+The pre-announcement release, published on GitHub only.
 
 ### Added
 - **Classroom startup log.** On enable, the server log says whether the classroom sandbox is on,
@@ -200,7 +202,8 @@ Modernized fork of the end-of-life [zhuowei/RaspberryJuice](https://github.com/z
 - Rebuilt test suite (JUnit 5 + Mockito + MockBukkit) and toolchain (Maven wrapper, no system
   Maven).
 
-[Unreleased]: https://github.com/sakebomb/RaspberryJuice/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/sakebomb/RaspberryJuice/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/sakebomb/RaspberryJuice/compare/v2.1.1...v3.0.0
 [2.1.1]: https://github.com/sakebomb/RaspberryJuice/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/sakebomb/RaspberryJuice/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/sakebomb/RaspberryJuice/releases/tag/v2.0.0

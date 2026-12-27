@@ -40,9 +40,12 @@ it on Modrinth and Hangar.
    [`assets/icon.png`](assets/icon.png). License: Apache-2.0. Source:
    `https://github.com/sakebomb/RaspberryJuice`. Categories: `game-mechanics`, `utility`.
    Server side: required. Client side: unsupported.
-2. Create a personal access token with the `Create versions` scope.
+2. Create a personal access token with only the `Create versions` scope.
 3. In the GitHub repo settings, add the secret `MODRINTH_TOKEN`, plus the variable
-   `MODRINTH_PROJECT_ID` set to the project ID from the project page.
+   `MODRINTH_PROJECT_ID` set to the project ID (not the slug)
+   from the project page.
+4. After the first version is uploaded, set the tags and content disclosures, then submit the
+   project for review. It stays private until Modrinth approves it.
 
 ### Hangar
 
@@ -90,8 +93,8 @@ Minecraft version.
 
 **Name:** RaspberryJuice Reloaded
 
-**Summary:** Program Minecraft with Python. A maintained Paper port of RaspberryJuice
-(the Minecraft Pi API), with a turtle agent, events and classroom mode.
+**Summary** (Hangar allows 120 characters): Program Minecraft with Python: a maintained Paper port
+of RaspberryJuice, with events and classroom mode.
 
 **Description:**
 
