@@ -5,6 +5,16 @@ All notable changes to this project are documented here. This project roughly fo
 
 ## [Unreleased]
 
+### Fixed
+- **With `plots` on, students can no longer use or hit things in a classmate's plot by hand.** That
+  covers chests, doors, levers, buttons, pressure plates, signs, item frames, paintings, armor
+  stands, boats, minecarts and mobs. Teachers and gaps between plots are unchanged.
+  [SECURITY.md](SECURITY.md) lists what can still reach in from outside. (#123)
+- **With `plots` on, `entity.getName`, `getHealth`, `getDirection`, `getRotation` and `getPitch` answer
+  `Fail` for an entity outside your plot,** as `getTile` and `getPos` already did. All seven still
+  work on your own player anywhere. `entity.getEntities` and `entity.removeEntities` around such an
+  entity also answer `Fail`. (#123)
+
 ## [3.0.0] — 2026-12-27
 
 The first release published to Hangar and PyPI.

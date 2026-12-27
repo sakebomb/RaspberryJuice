@@ -625,6 +625,8 @@ public class RemoteSession {
 		Entity e = plugin.getEntity(Integer.parseInt(args[0]));
 		if (e == null) {
 			plugin.getLogger().info("Player (or Entity) [" + args[0] + "] not found in entity.getName.");
+		} else if (rejectEntityRead(e, "entity.getName")) {
+			return;
 		} else if (e instanceof Player) {
 			Player p = (Player) e;
 			//sending list name because plugin.getNamedPlayer() uses list name
@@ -977,7 +979,7 @@ public class RemoteSession {
 	}
 
 	// ==== command handlers: entity.* pose + queries, world height/sign/spawn ====
-	// "get" queries resolve any entity by id (reads are open); "set" mutators go through
+	// "get" queries resolve any entity by id (with plots on, only inside the plot); "set" mutators go through
 	// controllableEntity (ownership-gated, players excluded). setTile/setPos send "Fail" on a
 	// missing/uncontrollable entity; setDirection/setRotation/setPitch stay silent (entitySkipped false).
 
@@ -991,7 +993,7 @@ public class RemoteSession {
 	void cmdEntityGetTile(String[] args, World world, Server server) {
 		Entity entity = plugin.getEntity(Integer.parseInt(args[0]));
 		if (entity == null) entitySkipped("entity.getTile", args[0], true);
-		else if (!rejectSandbox(entity.getLocation(), "entity.getTile", true)) send(entityGetTile(entity));
+		else if (!rejectEntityRead(entity, "entity.getTile")) send(entityGetTile(entity));
 	}
 
 	void cmdEntitySetTile(String[] args, World world, Server server) {
@@ -1005,7 +1007,7 @@ public class RemoteSession {
 	void cmdEntityGetPos(String[] args, World world, Server server) {
 		Entity entity = plugin.getEntity(Integer.parseInt(args[0]));
 		if (entity == null) entitySkipped("entity.getPos", args[0], true);
-		else if (!rejectSandbox(entity.getLocation(), "entity.getPos", true)) send(entityGetPos(entity));
+		else if (!rejectEntityRead(entity, "entity.getPos")) send(entityGetPos(entity));
 	}
 
 	void cmdEntitySetPos(String[] args, World world, Server server) {
@@ -1024,8 +1026,8 @@ public class RemoteSession {
 
 	void cmdEntityGetDirection(String[] args, World world, Server server) {
 		Entity entity = plugin.getEntity(Integer.parseInt(args[0]));
-		if (entity != null) send(entityGetDirection(entity));
-		else entitySkipped("entity.getDirection", args[0], true);
+		if (entity == null) entitySkipped("entity.getDirection", args[0], true);
+		else if (!rejectEntityRead(entity, "entity.getDirection")) send(entityGetDirection(entity));
 	}
 
 	void cmdEntitySetRotation(String[] args, World world, Server server) {
@@ -1036,8 +1038,8 @@ public class RemoteSession {
 
 	void cmdEntityGetRotation(String[] args, World world, Server server) {
 		Entity entity = plugin.getEntity(Integer.parseInt(args[0]));
-		if (entity != null) send(entityGetRotation(entity, false));
-		else entitySkipped("entity.getRotation", args[0], true);
+		if (entity == null) entitySkipped("entity.getRotation", args[0], true);
+		else if (!rejectEntityRead(entity, "entity.getRotation")) send(entityGetRotation(entity, false));
 	}
 
 	void cmdEntitySetPitch(String[] args, World world, Server server) {
@@ -1048,8 +1050,8 @@ public class RemoteSession {
 
 	void cmdEntityGetPitch(String[] args, World world, Server server) {
 		Entity entity = plugin.getEntity(Integer.parseInt(args[0]));
-		if (entity != null) send(entityGetPitch(entity));
-		else entitySkipped("entity.getPitch", args[0], true);
+		if (entity == null) entitySkipped("entity.getPitch", args[0], true);
+		else if (!rejectEntityRead(entity, "entity.getPitch")) send(entityGetPitch(entity));
 	}
 
 	void cmdEntityGetEntities(String[] args, World world, Server server) {
@@ -1057,6 +1059,7 @@ public class RemoteSession {
 		int entityId = Integer.parseInt(args[0]);
 		int distance = Integer.parseInt(args[1]);
 		int entityTypeId = Integer.parseInt(args[2]);
+		if (rejectSearchCenter(entityId, "entity.getEntities")) return;
 
 		send(getEntities(world, entityId, distance, entityTypeId));
 	}
@@ -1066,6 +1069,7 @@ public class RemoteSession {
 		int entityId = Integer.parseInt(args[0]);
 		int distance = Integer.parseInt(args[1]);
 		int entityType = Integer.parseInt(args[2]);
+		if (rejectSearchCenter(entityId, "entity.removeEntities")) return;
 
 		send(removeEntities(world, entityId, distance, entityType));
 	}
@@ -1292,6 +1296,7 @@ public class RemoteSession {
 
 	void cmdEntityGetHealth(String[] args, World world, Server server) {
 		Entity e = plugin.getEntity(Integer.parseInt(args[0]));
+		if (e != null && rejectEntityRead(e, "entity.getHealth")) return;
 		if (e instanceof LivingEntity le) {
 			send(le.getHealth());
 		} else {
@@ -1723,6 +1728,18 @@ public class RemoteSession {
 		warnPlotOnce(command);
 		if (reply) send("Fail");
 		return true;
+	}
+
+	/** Id-targeted entity.get* reads. Your own player stays readable when it steps out of the plot. */
+	private boolean rejectEntityRead(Entity entity, String command) {
+		if (boundPlayerId != null && boundPlayerId.equals(entity.getUniqueId())) return false;
+		return rejectSandbox(entity.getLocation(), command, true);
+	}
+
+	/** The distance to your own mobs would give away where a foreign entity is. A missing id already fails. */
+	private boolean rejectSearchCenter(int entityId, String command) {
+		Entity center = plugin.getEntity(entityId);
+		return center != null && rejectEntityRead(center, command);
 	}
 
 	private boolean rejectSandboxCuboid(Location a, Location b, String command, boolean reply) {

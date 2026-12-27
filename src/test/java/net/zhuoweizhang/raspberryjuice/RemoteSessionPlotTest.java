@@ -1,6 +1,7 @@
 package net.zhuoweizhang.raspberryjuice;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -230,6 +231,60 @@ class RemoteSessionPlotTest {
 		String height = send(s, "world.getHeight(1,1)");
 		assertTrue(!height.equals("Fail"), "XZ inside is allowed even though the dummy Y is below minY");
 		assertEquals("Fail", send(s, "world.getHeight(40,1)"));
+	}
+
+	private static final List<String> ENTITY_READS = List.of("entity.getTile", "entity.getPos",
+		"entity.getName", "entity.getHealth", "entity.getDirection", "entity.getRotation", "entity.getPitch");
+
+	private int zombieAt(double x) {
+		return world.spawnEntity(new Location(world, x, 0, 1), org.bukkit.entity.EntityType.ZOMBIE).getEntityId();
+	}
+
+	@Test
+	void entityReads_answerFailOutsideThePlot_andWorkInside() throws Exception {
+		aliceAndBob();
+		RemoteSession s = session();
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
+		int mine = zombieAt(1);
+		int bobs = zombieAt(50);
+		for (String read : ENTITY_READS) {
+			assertEquals("Fail", send(s, read + "(" + bobs + ")"), read);
+			assertNotEquals("Fail", send(s, read + "(" + mine + ")"), read);
+		}
+	}
+
+	@Test
+	void nearbyEntities_aroundAForeignEntity_doesNotGiveAwayItsPosition() throws Exception {
+		aliceAndBob();
+		RemoteSession s = session();
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
+		int mine = zombieAt(1);
+		int bobs = zombieAt(50);
+		assertEquals("Fail", send(s, "entity.getEntities(" + bobs + ",100,-1)"));
+		assertEquals("Fail", send(s, "entity.removeEntities(" + bobs + ",100,-1)"));
+		assertTrue(send(s, "entity.getEntities(" + mine + ",100,-1)").startsWith(mine + ","));
+		assertEquals("0", send(s, "entity.removeEntities(" + mine + ",100,-1)"));
+	}
+
+	@Test
+	void entityReads_whileUnbound_answerFail() throws Exception {
+		aliceAndBob();
+		int mine = zombieAt(1);
+		RemoteSession s = session();
+		for (String read : ENTITY_READS) {
+			assertEquals("Fail", send(s, read + "(" + mine + ")"), read);
+		}
+	}
+
+	@Test
+	void entityReads_ofYourOwnPlayer_workOutsideThePlot() throws Exception {
+		aliceAndBob();
+		RemoteSession s = session();
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
+		alice.teleport(new Location(world, 40, 0, 1));
+		for (String read : ENTITY_READS) {
+			assertNotEquals("Fail", send(s, read + "(" + alice.getEntityId() + ")"), read);
+		}
 	}
 
 	@Test

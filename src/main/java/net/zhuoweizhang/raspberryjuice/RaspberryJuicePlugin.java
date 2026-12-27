@@ -416,6 +416,7 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 		}
 		//register the events
 		getServer().getPluginManager().registerEvents(this, this);
+		getServer().getPluginManager().registerEvents(new PlotUseListener(this), this);
 		//setup the schedule to called the tick handler
 		getServer().getScheduler().scheduleSyncRepeatingTask(this, new TickHandler(), 1, 1);
 	}
@@ -509,7 +510,7 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 	int sandboxOriginBlockZ() { return sandboxOriginBlockZ; }
 
 	/**
-	 * Hand edits. Own plot (including an overlap) and unassigned space are allowed.
+	 * Hand edits and use. Own plot (including an overlap) and unassigned space are allowed.
 	 * A cell outside the actor's plot and inside someone else's is not.
 	 */
 	boolean denied(Player actor, Block block) {

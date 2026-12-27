@@ -55,13 +55,16 @@ a teaching/scripting bridge — but it means:
     rejected while the sandbox is on (`sandbox-lock-world-rules`, default true). A present
     `plots` value that is not a map turns the sandbox on with nobody plotted. Students must
     not be op, and `enable-op-commands` should be false — the plugin warns if it is still
-    true. Breaking, placing, or emptying or filling a bucket on a block inside another
-    student's plot is cancelled. Gaps, the classroom shell, and a shared overlap stay
-    allowed for the students who own that overlap. Flint and steel, spawn eggs, pistons,
-    explosions, and fluid flow after a legal bucket are not stopped. Neither is using what is
-    already in another student's plot by hand: opening chests and taking items, doors, levers,
-    signs, item frames, and armor stands. Over the socket, `entity.getHealth`, `entity.getName`
-    and the `entity` direction, rotation and pitch reads work on any entity id, in any plot. Keep eight blocks between plot edges for water,
+    true. By hand, a student cannot break, place, or empty or fill a bucket inside another
+    student's plot, use what is there (chests, doors, levers, buttons, pressure plates, signs),
+    use a non-food item on its blocks (flint and steel, spawn eggs, item frames), or place, use
+    or hit an entity in it (armor stands, item frames, paintings, boats, minecarts, mobs). Gaps, the classroom shell, and a shared overlap stay
+    allowed for the students who own that overlap. What acts from outside the plot is not stopped:
+    pistons, hoppers and redstone at the edge, explosions, spreading fire, fluid flow after a
+    legal bucket, arrows that hit blocks, wind charges, thrown eggs, potion effects, fishing rods, items or mobs on
+    a pressure plate, and spawn eggs used on open water. Over the socket, an `entity.get*` read or
+    `entity.removeEntities` answers `Fail` when the id you name is outside the caller's plot, unless
+    it is the caller's own player. Keep eight blocks between plot edges for water,
     and at least two for pistons. Overlapping plots are shared, and `/rj reset` of either
     plot wipes the shared cells.
   - **Classroom volume and command caps** — `sandbox-max-blocks`, `sandbox-max-blocks-per-tick`,

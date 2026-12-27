@@ -12,7 +12,7 @@ import { Vec3 } from 'vec3';
 
 import { PaperServer } from './lib/server.mjs';
 import { RjSocket } from './lib/socket.mjs';
-import { joinBot, waitForBlock, breakBlock, placeOnTop, sleep } from './lib/bots.mjs';
+import { joinBot, waitForBlock, breakBlock, placeOnTop, opensWindow, hitNearest, sleep } from './lib/bots.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MC_PORT = Number(process.env.E2E_MC_PORT ?? 25599);
@@ -23,7 +23,7 @@ const REPLY_TIMEOUT_MS = 20_000;
 const SETTLE_MS = 1_000;
 
 const Y = -60;
-const AIR = '0', STONE = '1', GOLD = '41';
+const AIR = '0', STONE = '1', GOLD = '41', CHEST = '54';
 const PIG = 90; // pig: passive, survives peaceful difficulty
 
 const results = [];
@@ -128,6 +128,52 @@ async function handProtection(server, { alice, sa, sb }) {
 // Paper logs a listener crash as "Could not pass event ..." at ERROR, and a command handler crash
 // as "Error handling command". Anything at ERROR after boot is a failure, whatever logged it.
 const SERVER_ERROR = /\bERROR\]|Could not pass event|Error handling command|Exception\b/;
+
+/** Asks the server, not a client, whether an armor stand is left in the box around x. */
+async function standAt(server, x) {
+	const mark = server.lines.length;
+	server.command(`execute if entity @e[type=armor_stand,x=${x - 1},y=${Y - 1},z=0,dx=2,dy=3,dz=3]`);
+	const line = await server.waitFor(/Test (passed|failed)/, 5_000, mark);
+	return /Test passed/.test(line);
+}
+
+async function useProtection(server, { alice, sa, sb }) {
+	sb.send(`world.setBlock(10,${Y},2,${CHEST})`);
+	sa.send(`world.setBlock(5,${Y},2,${CHEST})`);
+	await becomes(sb, 10, Y, 2, CHEST);
+	await becomes(sa, 5, Y, 2, CHEST);
+	server.command(`summon armor_stand 10.5 ${Y} 1.5`);
+	server.command(`summon armor_stand 4.5 ${Y} 1.5`);
+	await sleep(SETTLE_MS); // let the client receive the chests and stands
+
+	check("Alice cannot open a chest in Bob's plot", !(await opensWindow(alice, 10, Y, 2)));
+	check('Alice can open a chest in her own plot', await opensWindow(alice, 5, Y, 2));
+
+	// Joined across the border: x = 9 is the gap, x = 10 is Bob's edge.
+	server.command(`setblock 9 ${Y} 2 chest[facing=north,type=left]`);
+	server.command(`setblock 10 ${Y} 2 chest[facing=north,type=right]`);
+	await sleep(SETTLE_MS);
+	check("Alice cannot open Bob's chest through a half in the gap", !(await opensWindow(alice, 9, Y, 2)));
+
+	const pig = await sb.call(`world.spawnEntity(14,${Y},5,${PIG})`);
+	sb.send(`entity.setAI(${pig},0)`);
+	check('Bob can read the health of a mob in his plot', Number(await sb.call(`entity.getHealth(${pig})`)) > 0);
+	check('cross-plot entity.getHealth answers Fail', (await sa.call(`entity.getHealth(${pig})`)) === 'Fail');
+	check('cross-plot entity.getName answers Fail', (await sa.call(`entity.getName(${pig})`)) === 'Fail');
+
+	for (const [x, z, survives, label] of [
+		[8.5, 1.5, true, "Alice cannot break an armor stand in Bob's plot"],
+		[6.5, 1.5, false, 'Alice can break an armor stand in her own plot'],
+	]) {
+		server.command(`tp Alice ${x} ${Y} ${z}`);
+		await sleep(SETTLE_MS);
+		hitNearest(alice, 'armor_stand');
+		await sleep(SETTLE_MS);
+		check(label, (await standAt(server, survives ? 10.5 : 4.5)) === survives);
+	}
+	server.command(`tp Alice 6.5 ${Y} 3.5`);
+	await sleep(SETTLE_MS);
+}
 
 async function freeze(server, { alice, sa }) {
 	let mark = server.command('rj freeze Alice');
@@ -242,6 +288,7 @@ async function main() {
 		world = await setUp(server);
 		await socketFences(world);
 		await handProtection(server, world);
+		await useProtection(server, world);
 		await freeze(server, world);
 		await reset(server, world);
 		await teacherToken(server, world);
