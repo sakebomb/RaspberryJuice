@@ -122,7 +122,8 @@ public class RemoteSession {
 	// relogs; a UUID compare is cheap enough for the per-event scoping hot path). null until bound.
 	// Distinct from attachedPlayer, which latches to the host (first-online) player for command
 	// execution: only an explicit bind is trusted for scoping reactive events (see isForCurrentPlayer).
-	private java.util.UUID boundPlayerId = null;
+	// Volatile: the chat event asks isForCurrentPlayer off the main thread.
+	private volatile java.util.UUID boundPlayerId = null;
 
 	// Plain list name from the last successful setPlayer. Null until then. A failed rebind does
 	// not clear it. Plot lookup uses this string, not Player.getName(). #18
@@ -156,12 +157,18 @@ public class RemoteSession {
 	private int authFailures = 0;
 	private static final int MAX_AUTH_FAILURES = 3;
 
+	/** How long close() lets the output thread send its last lines: about one server tick, so a very
+	 *  large backlog can be cut off. Tests override it so a slow machine can't fail them. */
+	long closeFlushMs() {
+		return 50;
+	}
+
 	// protocol.escape(1) opts this session into WireText escaping of free text (#59)
 	private boolean escapeText = false;
 
-	// consecutive failed setPlayer authorizations (only counted when player-tokens is configured);
-	// reset by a successful bind. Closes the connection at the threshold to stop token brute-forcing,
-	// mirroring the auth handshake's lockout. Only meaningful when per-player authz is on. #51
+	// failed setPlayer authorizations over the whole connection (only counted when a token is
+	// required). A successful bind does not reset it: a student could otherwise bind with their own
+	// token between guesses at a classmate's. Closes the connection at the threshold. #51
 	private int setPlayerAuthFailures = 0;
 	private static final int MAX_SETPLAYER_AUTH_FAILURES = 3;
 
@@ -309,6 +316,7 @@ public class RemoteSession {
 		while ((message = inQueue.poll()) != null) {
 			inQueueSize.decrementAndGet();
 			handleLine(message);
+			if (closed) break; // a lockout closed the session; lines queued behind it must not run
 			processedCount++;
 			if (processedCount >= maxCommandsPerTick) {
 				plugin.getLogger().warning("Over " + maxCommandsPerTick +
@@ -695,22 +703,21 @@ public class RemoteSession {
 	// execution (attachedPlayer) and reactive-event scoping (boundPlayerId, matched by UUID so it
 	// survives relogs). Replies "1" on success, "Fail" if that player isn't online (#44).
 	//
-	// When player-tokens is configured (#47) the bind is fail-closed: it succeeds only if the target
-	// is listed AND the supplied token matches - an unlisted player or a wrong/missing token gets
-	// "Fail" and leaves the session bound to nobody, so it cannot observe that player's event feed.
-	// With no player-tokens configured, any online player binds by name as before.
+	// When player-tokens has entries (#47) or plots are on, the bind is fail-closed: it succeeds only
+	// if the target is listed AND the supplied token matches. An unlisted player or a wrong/missing
+	// token gets "Fail" and leaves the binding as it was, so it cannot observe that player's event
+	// feed. With neither configured, any online player binds by name.
 	void cmdSetPlayer(String[] args, World world, Server server) {
 		Player target = plugin.getNamedPlayer(args.length > 0 ? args[0] : null);
 		if (target == null) {
 			send("Fail");
 			return;
 		}
-		if (plugin.isPlayerTokensConfigured() && !isAuthorizedToBind(target, args)) {
+		if (plugin.requiresPlayerToken() && !isAuthorizedToBind(args)) {
 			send("Fail");
 			registerBindFailure();
 			return;
 		}
-		setPlayerAuthFailures = 0; // a successful authorized bind clears the brute-force counter (#51)
 		attachedPlayer = target;
 		boundPlayerId = target.getUniqueId();
 		boundPlayerName = PlainText.plain(target.playerListName());
@@ -731,8 +738,10 @@ public class RemoteSession {
 	// Does this setPlayer request carry the right token for the target player? True only when the
 	// player is listed in player-tokens AND the supplied second arg matches (constant-time compare,
 	// same as the auth handshake). An unlisted player returns false -> fail closed. #47
-	private boolean isAuthorizedToBind(Player target, String[] args) {
-		String expected = plugin.getPlayerToken(target.getName());
+	// Looked up by the name being bound (the list name), which is also the plot key: by account name,
+	// a student with a changeable list name could open a classmate's plot with their own token.
+	private boolean isAuthorizedToBind(String[] args) {
+		String expected = plugin.getPlayerToken(args[0]);
 		if (expected == null) return false; // player not listed -> not bindable
 		String provided = args.length > 1 ? args[1] : "";
 		byte[] a = provided.getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -764,22 +773,18 @@ public class RemoteSession {
 
 	private void setFrozenByTeacher(String[] args, boolean freeze) {
 		if (!isTeacherAuthorized(args)) return;
-		Player target = plugin.getNamedPlayer(args[0]);
-		if (target == null) {
+		Player target = freeze ? plugin.getNamedPlayer(args[0]) : null;
+		if (freeze ? target == null : !plugin.unfreeze(args[0])) {
 			send("Fail");
 			return;
 		}
-		if (freeze) {
-			plugin.freeze(target.getUniqueId());
-		} else {
-			plugin.unfreeze(target.getUniqueId());
-		}
-		logTeacherAction(freeze ? "classroom.freeze" : "classroom.unfreeze", PlainText.plain(target.playerListName()));
+		if (freeze) plugin.freeze(target);
+		logTeacherAction(freeze ? "classroom.freeze" : "classroom.unfreeze", args[0]);
 		send("1");
 	}
 
 	// The server already logs who ran /rj; this is the same record for the socket form. Only after
-	// the work ran, so the target is a configured plot or an online player, never raw input.
+	// the work ran, so the target is a configured plot or a player's name, never raw input.
 	private void logTeacherAction(String command, String target) {
 		String caller = boundPlayerName == null ? "an unbound session" : boundPlayerName;
 		plugin.getLogger().info(command + " " + target + " by " + caller
@@ -1784,7 +1789,7 @@ public class RemoteSession {
 		return absolute.getBlockZ() - origin.getBlockZ();
 	}
 
-	/** How a frozen bound session treats one registered command. Unlisted names fail closed. */
+	/** How a frozen session treats one registered command. Unlisted names fail closed. */
 	enum FrozenEffect { ALLOW, SILENT, FAIL, ZERO, PROBE }
 
 	private static final java.util.Set<String> FREEZE_ALLOW = java.util.Set.of(
@@ -1828,9 +1833,17 @@ public class RemoteSession {
 		return null;
 	}
 
+	// An unbound socket may belong to the frozen student, who only has to reconnect and skip
+	// setPlayer, so it counts as frozen while anyone is. Only where binding takes a token: elsewhere
+	// that student could name a classmate instead, and it would just stop everyone's unbound scripts.
+	private boolean isSocketFrozen() {
+		if (boundPlayerId != null) return plugin.isFrozen(boundPlayerId);
+		return plugin.requiresPlayerToken() && plugin.isAnyoneFrozen();
+	}
+
 	/** @return true if the handler must abort. {@code line} null stays silent. */
 	private boolean rejectFrozenBeforeHandler(String command) {
-		if (boundPlayerId == null || !plugin.isFrozen(boundPlayerId)) return false;
+		if (!isSocketFrozen()) return false;
 		FrozenEffect effect = frozenEffect(command);
 		if (effect == null) return rejectFrozen(command, "Fail");
 		return switch (effect) {
@@ -1842,10 +1855,11 @@ public class RemoteSession {
 	}
 
 	private boolean rejectFrozen(String command, String line) {
-		if (boundPlayerId == null || !plugin.isFrozen(boundPlayerId)) return false;
+		if (!isSocketFrozen()) return false;
 		if (!freezeWarned) {
 			freezeWarned = true;
-			plugin.getLogger().warning(command + " rejected - socket frozen for " + boundPlayerName
+			String who = boundPlayerName == null ? "unbound" : boundPlayerName;
+			plugin.getLogger().warning(command + " rejected - socket frozen for " + who
 				+ " from " + socket.getRemoteSocketAddress() + ".");
 		}
 		if (line != null) send(line);
@@ -1871,10 +1885,11 @@ public class RemoteSession {
 		minZ = pos1.getBlockZ() < pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 		maxZ = pos1.getBlockZ() >= pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 
-		for (int x = minX; x <= maxX; ++x) {
-			for (int z = minZ; z <= maxZ; ++z) {
-				for (int y = minY; y <= maxY; ++y) {
-					updateBlock(world, x, y, z, blockType, data);
+		// long counters: an int one wraps at Integer.MAX_VALUE, so `<= max` never ends there
+		for (long x = minX; x <= maxX; ++x) {
+			for (long z = minZ; z <= maxZ; ++z) {
+				for (long y = minY; y <= maxY; ++y) {
+					updateBlock(world, (int) x, (int) y, (int) z, blockType, data);
 				}
 			}
 		}
@@ -1893,10 +1908,11 @@ public class RemoteSession {
 		minZ = pos1.getBlockZ() < pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 		maxZ = pos1.getBlockZ() >= pos2.getBlockZ() ? pos1.getBlockZ() : pos2.getBlockZ();
 
-		for (int y = minY; y <= maxY; ++y) {
-			 for (int x = minX; x <= maxX; ++x) {
-				 for (int z = minZ; z <= maxZ; ++z) {
-					blockData.append(LegacyBlocks.legacyId(world.getBlockAt(x, y, z))).append(",");
+		// long counters, for the same reason as setCuboid
+		for (long y = minY; y <= maxY; ++y) {
+			 for (long x = minX; x <= maxX; ++x) {
+				 for (long z = minZ; z <= maxZ; ++z) {
+					blockData.append(LegacyBlocks.legacyId(world.getBlockAt((int) x, (int) y, (int) z))).append(",");
 				}
 			}
 		}
@@ -2234,22 +2250,22 @@ public class RemoteSession {
 
 	public void close() {
 		if (closed) return;
+		closed = true;
 		running = false;
 		pendingRemoval = true;
 
 		// remove the agent marker so it doesn't orphan (close() runs on the main thread)
 		if (agent != null) { agent.remove(); agent = null; }
 
-		//wait for threads to stop
+		// This is the main thread, so every wait here freezes the server. Wake the output thread and
+		// give it a moment to send the last replies, then close the socket. Closing is what frees a
+		// thread blocked in read() or write(); joining first would wait out the full timeout on both.
 		try {
-			inThread.join(2000);
-			outThread.join(2000);
+			outThread.interrupt();
+			outThread.join(closeFlushMs());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
-		catch (InterruptedException e) {
-			plugin.getLogger().warning("Failed to stop in/out thread");
-			e.printStackTrace();
-		}
-
 		try {
 			socket.close();
 		} catch (Exception e) {
@@ -2291,13 +2307,8 @@ public class RemoteSession {
 					}
 				} 
 			}
-			//close in buffer
-			try {
-				in.close();
-			} catch (Exception e) {
-				plugin.getLogger().warning("Failed to close in buffer");
-				e.printStackTrace();
-			}
+			// Do not close `in` here: that closes the whole socket, cutting off replies the output
+			// thread is still sending. The output thread and close() both close it.
 		}
 	}
 
@@ -2319,19 +2330,27 @@ public class RemoteSession {
 					}
 					out.flush();
 				} catch (Exception e) {
-					// if its running raise an error
+					// if its running raise an error; close() clears running, then interrupts poll()
 					if (running) {
 						e.printStackTrace();
 						running = false;
 					}
 				}
 			}
-			//close out buffer
+			// send what was queued before close(), such as the "Fail" that ends an auth lockout
 			try {
+				String line;
+				while ((line = outQueue.poll()) != null) {
+					out.write(line);
+					out.write('\n');
+				}
 				out.close();
 			} catch (Exception e) {
-				plugin.getLogger().warning("Failed to close out buffer");
-				e.printStackTrace();
+				// close() shuts the socket on a client that is not reading, so a failure then is expected
+				if (!closed) {
+					plugin.getLogger().warning("Failed to close out buffer");
+					e.printStackTrace();
+				}
 			}
 		}
 	}

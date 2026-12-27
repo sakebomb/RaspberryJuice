@@ -87,14 +87,16 @@ final class PlotReset {
 		}
 	}
 
-	private static void fill(World world, PlotBounds plot, RaspberryJuicePlugin plugin, BlockData air) {
+	/** Visible for testing. */
+	static void fill(World world, PlotBounds plot, RaspberryJuicePlugin plugin, BlockData air) {
 		int ox = plugin.sandboxOriginBlockX();
 		int oy = plugin.sandboxOriginBlockY();
 		int oz = plugin.sandboxOriginBlockZ();
-		for (int x = plot.minX; x <= plot.maxX; x++) {
-			for (int y = plot.minY; y <= plot.maxY; y++) {
-				for (int z = plot.minZ; z <= plot.maxZ; z++) {
-					world.getBlockAt(x + ox, y + oy, z + oz).setBlockData(air, true);
+		// long counters: an int one wraps at Integer.MAX_VALUE, so `<= max` never ends there
+		for (long x = plot.minX; x <= plot.maxX; x++) {
+			for (long y = plot.minY; y <= plot.maxY; y++) {
+				for (long z = plot.minZ; z <= plot.maxZ; z++) {
+					world.getBlockAt((int) x + ox, (int) y + oy, (int) z + oz).setBlockData(air, true);
 				}
 			}
 		}

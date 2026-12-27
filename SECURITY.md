@@ -44,7 +44,9 @@ a teaching/scripting bridge — but it means:
   - **Per-student plots** — `plots` (empty by default) is an opt-in classroom wall, separate
     from `max-chunks-per-tick`. A non-empty map fail-closes the socket to the axis-aligned
     plot of the player bound with `setPlayer`, in the same coordinate space as `location`.
-    An unbound session, or a name with no entry, cannot read or write coordinates and does
+    Every student needs a `player-tokens` entry: with `plots` on, `setPlayer` always asks for
+    the token, because a plot belongs to whoever binds its name. The plugin warns at startup
+    about plotted names that have no token. An unbound session, or a name with no entry, cannot read or write coordinates and does
     not latch the host player. That includes the reactive streams (`events.player.moves` /
   `block.breaks` / `block.places` / `player.deaths`): with `plots` on, an unbound socket
   receives none of them even when it is the only player online. Cross-plot reads (`getBlocks`, `spawnEntity`) return `Fail`;
@@ -56,7 +58,10 @@ a teaching/scripting bridge — but it means:
     true. Breaking, placing, or emptying or filling a bucket on a block inside another
     student's plot is cancelled. Gaps, the classroom shell, and a shared overlap stay
     allowed for the students who own that overlap. Flint and steel, spawn eggs, pistons,
-    explosions, and fluid flow after a legal bucket are not stopped. Keep eight blocks between plot edges for water,
+    explosions, and fluid flow after a legal bucket are not stopped. Neither is using what is
+    already in another student's plot by hand: opening chests and taking items, doors, levers,
+    signs, item frames, and armor stands. Over the socket, `entity.getHealth`, `entity.getName`
+    and the `entity` direction, rotation and pitch reads work on any entity id, in any plot. Keep eight blocks between plot edges for water,
     and at least two for pistons. Overlapping plots are shared, and `/rj reset` of either
     plot wipes the shared cells.
   - **Classroom volume and command caps** — `sandbox-max-blocks`, `sandbox-max-blocks-per-tick`,
@@ -73,8 +78,13 @@ a teaching/scripting bridge — but it means:
     already uses and does not mutate: `spawnEntity` returns `Fail`, `removeEntity` returns
     `0` and leaves the entity, and `setHealth` and `agent.despawn` stay silent. `events.clear`
     does not drain the queue. The player can still walk and break or place blocks by hand.
-    A new connection that `setPlayer`s the same player is still frozen. Restart clears the
-    freeze. An unknown or offline name is a one-line denial and changes nothing.
+    A new connection that `setPlayer`s the same player is still frozen. Where `setPlayer` needs
+    a token (`player-tokens` or `plots` set), every **unbound** connection is frozen too while
+    anyone is, since it may be that student reconnecting; binding with another player's token
+    lifts it. With neither set, a freeze stops only connections bound to that player, so a
+    script can escape by skipping `setPlayer` or naming a classmate, and `/rj freeze` says so. Restart clears the freeze, and `/rj unfreeze` also works for a
+    frozen student who has logged off. Any other unknown or offline name is a one-line denial
+    and changes nothing.
   - **Plot reset** — `/rj reset <player>` (same permission; console is allowed) sets that
     configured plot to air, including any overlap, and removes non-player entities in that
     cuboid. The student does not have to be online. The bound session's agent is discarded
@@ -88,7 +98,8 @@ a teaching/scripting bridge — but it means:
     wrong or missing token answers `Fail`, and the third one closes the connection. That count is
     separate from `setPlayer`'s, so guessing one secret does not spend the other's attempts. The
     token is the only authorization: the caller's own plot and freeze state do not matter. An
-    offline name, a missing plot, or an over-ceiling reset answers `Fail` without a strike. The
+    offline name (unless it is a frozen student being unfrozen), a missing plot, or an
+    over-ceiling reset answers `Fail` without a strike. The
     token travels the unencrypted socket, so prefer `/rj` and tunnel the port. Each command that
     succeeds logs one info line with the command, target, caller, and remote address, the
     socket's equivalent of the server's own `/rj` command log. Refusals log nothing per attempt.
@@ -107,17 +118,24 @@ a teaching/scripting bridge — but it means:
   at all (fail closed) — it can no longer fall back to observing an arbitrary player. The lone
   single-player / single-user case still works without binding when `plots` is empty (there's
   no other player to leak). When `plots` is on, that fallback is off too: an unbound socket
-  sees no player's events until it `setPlayer`s.
+  sees no player's events until it `setPlayer`s. The classic polls (`events.block.hits` /
+  `events.chat.posts` / `events.projectile.hits`) report every player to every connection, as
+  `mcpi` scripts expect, **except** with `plots` on: then they follow the same rule, and a
+  connection gets only its own player's hits, chat and shots (unless `allow-global-events` is
+  true, which sends every stream to every connection).
 - **`setPlayer` binding can be authorized per player (`player-tokens`).** `auth-token` gates
   *who may connect*, not *which player a connection may bind to or observe*. By default
   `setPlayer(<name>)` accepts any online player's name with no ownership check, so on a server
   with mutually-distrusting clients any authenticated client could `setPlayer("<someone-else>")`
   and watch that player's event feed. To close this, set a `player-tokens` map in `config.yml`
-  (`name: secret`). Once it is non-empty, binding is **fail closed**: `setPlayer(<name>,<token>)`
-  succeeds only for a **listed** player whose token matches (constant-time compare); an unlisted
-  player, a wrong token, or a missing token all get `Fail` and leave the connection bound to
-  nobody. Repeated wrong tokens close the connection (like the `auth` handshake), so a weak token
-  can't be brute-forced over an open socket. Hand each user only their own player's token and a
+  (`name: secret`). Once it is non-empty, or `plots` is on, binding is **fail closed**:
+  `setPlayer(<name>,<token>)` succeeds only for a **listed** player whose token matches
+  (constant-time compare); an unlisted player, a wrong token, or a missing token all get `Fail`
+  and leave the binding as it was. The third failure closes the connection, even if a correct
+  token was used in between. The count is per connection, so a client that keeps reconnecting
+  still gets three guesses each time, about 180 a minute per address at the default
+  `max-connections-per-minute: 60`. Use long random tokens. Tokens are looked up by the name
+  passed to `setPlayer`, the same name that keys `plots`. Hand each user only their own player's token and a
   connection can bind to — and observe — only the player it is authorized for. Leave `player-tokens` empty (the default) for
   single-user / trusted deployments, where `setPlayer(<name>)` keeps working with no token. The
   tokens travel the same unencrypted socket as everything else, so tunnel the port (see below).

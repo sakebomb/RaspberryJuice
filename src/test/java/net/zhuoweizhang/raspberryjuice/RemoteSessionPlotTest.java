@@ -48,6 +48,7 @@ class RemoteSessionPlotTest {
 	static void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(java.util.Map.of("Alice", "alice-token", "Bob", "bob-token"));
 		world = server.addSimpleWorld("rj-plot-test");
 		alice = server.addPlayer("Alice");
 		server.addPlayer("Bob");
@@ -120,7 +121,7 @@ class RemoteSessionPlotTest {
 	void boundInside_spawns_boundOutside_isFailAndSilent() throws Exception {
 		aliceAndBob();
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		assertEquals("Alice", s.boundNameForTest());
 		int before = zombies();
 		String id = send(s, "world.spawnEntity(1,0,1," + ZOMBIE + ")");
@@ -175,7 +176,7 @@ class RemoteSessionPlotTest {
 	void firstBindThenInPlotSpawn_failedRebindKeepsAlice() throws Exception {
 		aliceAndBob();
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		assertTrue(Integer.parseInt(send(s, "world.spawnEntity(2,0,2," + ZOMBIE + ")")) > 0);
 		assertEquals("Fail", send(s, "setPlayer(Ghost)"));
 		assertEquals("Alice", s.boundNameForTest());
@@ -186,7 +187,7 @@ class RemoteSessionPlotTest {
 	void nonZeroOrigin_relativeAndAbsolute() throws Exception {
 		aliceAndBob();
 		RemoteSession s = session(new Location(world, 100, 64, 200));
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		int before = zombies();
 		assertTrue(Integer.parseInt(send(s, "world.spawnEntity(0,0,0," + ZOMBIE + ")")) > 0);
 		assertEquals(before + 1, zombies());
@@ -214,7 +215,7 @@ class RemoteSessionPlotTest {
 			""");
 		plugin.installPlots(PlotBounds.readPlots(cfg));
 		RemoteSession bob = session();
-		assertEquals("1", send(bob, "setPlayer(Bob)"));
+		assertEquals("1", send(bob, "setPlayer(Bob,bob-token)"));
 		assertEquals("Fail", send(bob, "world.spawnEntity(1,0,1," + ZOMBIE + ")"));
 		assertTrue(Integer.parseInt(send(bob, "world.spawnEntity(9,0,1," + ZOMBIE + ")")) > 0);
 	}
@@ -225,7 +226,7 @@ class RemoteSessionPlotTest {
 		cfg.loadFromString("plots:\n  Alice: [0, 5, 0, 31, 15, 31]\n");
 		plugin.installPlots(PlotBounds.readPlots(cfg));
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		String height = send(s, "world.getHeight(1,1)");
 		assertTrue(!height.equals("Fail"), "XZ inside is allowed even though the dummy Y is below minY");
 		assertEquals("Fail", send(s, "world.getHeight(40,1)"));
@@ -235,7 +236,7 @@ class RemoteSessionPlotTest {
 	void setTime_lockedWhileSandboxOn() throws Exception {
 		aliceAndBob();
 		RemoteSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		long before = world.getTime();
 		s.handleLine("world.setTime(" + (before + 5000) + ")");
 		assertTrue(s.drainSentForTest().isEmpty());
@@ -251,7 +252,7 @@ class RemoteSessionPlotTest {
 		aliceAndBob();
 		World blocks = mock(World.class);
 		RemoteSession s = session(new Location(blocks, 0, 0, 0));
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-token)"));
 		assertEquals("Fail", send(s, "world.getBlocks(40,0,0,41,0,0)"));
 		s.handleLine("world.setBlock(40,0,0,1)");
 		s.handleLine("world.setBlocks(40,0,0,41,0,0,1)");
@@ -267,7 +268,7 @@ class RemoteSessionPlotTest {
 	void sandboxedAgentForwardWithoutAgent_isSilent() throws Exception {
 		aliceAndBob();
 		RemoteSession bound = session();
-		assertEquals("1", send(bound, "setPlayer(Alice)"));
+		assertEquals("1", send(bound, "setPlayer(Alice,alice-token)"));
 		bound.handleLine("agent.forward()");
 		assertTrue(bound.drainSentForTest().isEmpty());
 		assertEquals("Fail", send(bound, "agent.getPos()"));

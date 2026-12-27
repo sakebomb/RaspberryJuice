@@ -5,13 +5,45 @@ All notable changes to this project are documented here. This project roughly fo
 
 ## [Unreleased]
 
+## [3.0.0] — 2026-12-26
+
+A major version because classrooms that use `plots` must change their config before upgrading: see
+the first entry under Changed. Other servers can upgrade without changes unless they use
+`player-tokens` together with a plugin that renames players in the player list. The
+`raspberryjuice-mcpi` client cannot send player tokens, so use the `raspberryjuice` client with plots.
+
 ### Added
 - **Lesson scripts.** Four more runnable lessons in `client/examples/`: a pyramid (nested loops), a house (a function), a door toggled by hitting a gold block, and a reaction game that times a chat reply. (#17)
 - **Lesson plans.** Teacher notes for the eight scripts in `client/examples/`, in teaching order, in [`docs/lessons.md`](docs/lessons.md). (#17)
 
 ### Changed
+- **Breaking for classrooms: `plots` now needs `player-tokens`.** A plot belongs to whoever binds
+  its name, and without a token any student could bind a classmate's. With `plots` on, `setPlayer`
+  answers `Fail` unless the player has a `player-tokens` entry and the script sends it
+  (`mc.set_player("Alice", token="…")`). Before upgrading, add one entry per student. The server
+  log names plotted students who have none.
+- **With `plots` on, block hits, chat and projectile hits reach only their own player's
+  connection.** Every connection used to get everyone's. A script that watches the whole class, such
+  as a chat display, now needs `allow-global-events: true`, which sends every event to every
+  connection. Servers without plots are unchanged.
+- **`player-tokens` is keyed by the name `setPlayer` takes,** like `plots`. It used to be the account
+  name. The two differ only when another plugin changes the names in the player list.
 - **Paper 26.3 is supported.** The plugin builds against 26.3, and CI smoke-tests it on live 26.2
   and 26.3 servers. The released 2.1.1 jar also passes the in-game classroom test on 26.3.
+
+### Fixed
+- **A block range at the integer limit no longer hangs the server.** One `setBlocks` or
+  `getBlocks` call ending at 2147483647 looped forever, whatever the block caps were set to.
+- **Closing a connection no longer freezes the server.** A client that stopped reading its replies
+  held the main thread for 4 seconds when its session closed.
+- **A token lockout takes effect at once.** Commands already queued behind the third wrong token
+  are dropped instead of run.
+- **The third wrong player token always closes the connection.** Binding with your own token used to
+  reset the count, so one connection could guess forever.
+- **With `player-tokens` or `plots` set, a frozen student can no longer escape by reconnecting
+  without `setPlayer`.** While anyone is frozen, unbound connections are frozen too. `/rj unfreeze`
+  now also works after the student has logged off. With neither set, `/rj freeze` now warns that a
+  script can still get out.
 
 ## [2.1.1] — 2026-10-06
 

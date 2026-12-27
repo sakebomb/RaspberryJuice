@@ -50,6 +50,7 @@ class ClassroomResetTest {
 	static void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(java.util.Map.of("Alice", "Alice-token"));
 		world = server.addSimpleWorld("rj-reset");
 		world.setSpawnLocation(SPAWN_X, SPAWN_Y, SPAWN_Z);
 		plugin.refreshSandboxOrigin();
@@ -198,7 +199,7 @@ class ClassroomResetTest {
 		RemoteSession session = new TestSession(plugin, new FakeSocket());
 		session.setOrigin(new Location(world, SPAWN_X, SPAWN_Y, SPAWN_Z));
 		plugin.sessions.add(session);
-		session.handleLine("setPlayer(" + name + ")");
+		session.handleLine("setPlayer(" + name + "," + name + "-token)");
 		session.drainSentForTest();
 		session.handleLine("agent.spawn(1,0,1)");
 		session.drainSentForTest();
