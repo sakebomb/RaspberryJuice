@@ -9,7 +9,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketAddress;
@@ -53,6 +52,7 @@ class RemoteSessionTeacherTokenTest {
 	void boot() {
 		server = MockBukkit.mock();
 		plugin = MockBukkit.load(RaspberryJuicePlugin.class);
+		plugin.installPlayerTokens(Map.of("Alice", "alice-secret"));
 		world = server.addSimpleWorld("rj-teacher-token");
 		world.setSpawnLocation(SPAWN_X, SPAWN_Y, SPAWN_Z);
 		plugin.refreshSandboxOrigin();
@@ -94,7 +94,6 @@ class RemoteSessionTeacherTokenTest {
 	@Test
 	void teacherAndSetPlayerStrikes_useSeparateCounters() throws Exception {
 		plugin.setClassroomTeacherToken(TOKEN);
-		setPlayerTokens(Map.of("Alice", "alice-secret"));
 		LockoutSession s = session();
 		send(s, "setPlayer(Alice,bad1)");
 		send(s, "setPlayer(Alice,bad2)");
@@ -130,7 +129,7 @@ class RemoteSessionTeacherTokenTest {
 			""");
 		List<String> logged = captureLog();
 		LockoutSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
+		assertEquals("1", send(s, "setPlayer(Alice,alice-secret)"));
 		send(s, "classroom.freeze(Alice," + TOKEN + ")");
 		send(s, "classroom.unfreeze(Alice," + TOKEN + ")");
 		send(s, "classroom.reset(Ghost," + TOKEN + ")");
@@ -189,6 +188,18 @@ class RemoteSessionTeacherTokenTest {
 	}
 
 	@Test
+	void unfreezeOfAStudentWhoLeft_worksOnce() throws Exception {
+		plugin.setClassroomTeacherToken(TOKEN);
+		LockoutSession s = session();
+		assertEquals("1", send(s, "classroom.freeze(Alice," + TOKEN + ")"));
+		alice.disconnect();
+		assertEquals("1", send(s, "classroom.unfreeze(Alice," + TOKEN + ")"));
+		assertFalse(plugin.isAnyoneFrozen());
+		assertEquals("Fail", send(s, "classroom.unfreeze(Alice," + TOKEN + ")"),
+			"offline and no longer frozen, so there is nobody to unfreeze");
+	}
+
+	@Test
 	void frozenCaller_withTheToken_canStillRunTeacherCommands() throws Exception {
 		plugin.setClassroomTeacherToken(TOKEN);
 		plots("""
@@ -196,8 +207,8 @@ class RemoteSessionTeacherTokenTest {
 			  Bob: [0, 0, 0, 3, 0, 3]
 			""");
 		LockoutSession s = session();
-		assertEquals("1", send(s, "setPlayer(Alice)"));
-		plugin.freeze(alice.getUniqueId());
+		assertEquals("1", send(s, "setPlayer(Alice,alice-secret)"));
+		plugin.freeze(alice);
 		String why = "a token match is not gated by the caller's own freeze bit or missing plot";
 		assertEquals("1", send(s, "classroom.freeze(Alice," + TOKEN + ")"), why);
 		assertEquals("1", send(s, "classroom.reset(Bob," + TOKEN + ")"), why);
@@ -265,13 +276,6 @@ class RemoteSessionTeacherTokenTest {
 		YamlConfiguration cfg = new YamlConfiguration();
 		cfg.loadFromString(yaml);
 		plugin.installPlots(PlotBounds.readPlots(cfg));
-	}
-
-	@SuppressWarnings("unchecked")
-	private void setPlayerTokens(Map<String, String> tokens) throws Exception {
-		Field f = RaspberryJuicePlugin.class.getDeclaredField("playerTokens");
-		f.setAccessible(true);
-		((Map<String, String>) f.get(plugin)).putAll(tokens);
 	}
 
 	private List<String> captureLog() {

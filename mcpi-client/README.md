@@ -3,7 +3,7 @@
 A modern, typed, **drop-in `mcpi`** library so the huge body of existing Minecraft-Pi teaching
 material — *Adventures in Minecraft*, the Raspberry Pi Foundation tutorials, classroom
 worksheets — runs **unchanged** against a [RaspberryJuice](https://github.com/sakebomb/RaspberryJuice)
-server on **current Minecraft** (Paper 26.2 / Java 25).
+server on **current Minecraft** (Paper 26.2 and 26.3 / Java 25).
 
 It reproduces the classic `mcpi` API (`from mcpi.minecraft import Minecraft`), modernized to
 Python 3.9+, type-hinted, and tested. The classic numeric block/entity ids still work because
@@ -55,7 +55,7 @@ mc.setBlocks(0, 0, 0, 5, 5, 5, block.STONE.id)
 
 `Minecraft.create()` speaks the plain, unauthenticated mcpi protocol — it's meant for the
 common single-user / classroom-LAN case (server on `localhost`). If your server sets an
-`auth-token` or per-player `player-tokens`, use the [`raspberryjuice` client](https://github.com/sakebomb/RaspberryJuice/tree/master/client) (which
+`auth-token`, per-player `player-tokens` or classroom `plots`, use the [`raspberryjuice` client](https://github.com/sakebomb/RaspberryJuice/tree/master/client) (which
 supports tokens) or tunnel the port; see the server's `SECURITY.md`.
 
 On a RaspberryJuice server that supports it, `Minecraft.create()` turns on text escaping, so

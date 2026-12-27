@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -12,29 +14,37 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketAddress;
-import java.util.List;
-
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.projectiles.ProjectileSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
+
+import io.papermc.paper.event.player.AsyncChatEvent;
 
 /**
  * Guards the per-session scoping of reactive event streams. By default the streams must report only
@@ -296,6 +306,76 @@ class RemoteSessionEventScopeTest {
 
 		plugin.onPlayerDeath(deathOf(mine));
 		assertEquals(List.of("Ada"), s.diedFor, "the session's own death must be delivered");
+	}
+
+	// ---- block hits, chat and projectile hits: per player with plots on, broadcast with plots off --
+
+	private static final class ClassicEventSession extends RemoteSession {
+		final List<String> heard = new ArrayList<>();
+		ClassicEventSession(RaspberryJuicePlugin plugin, Socket socket) throws IOException { super(plugin, socket); }
+		@Override protected void startThreads() { }
+		@Override public void queuePlayerInteractEvent(PlayerInteractEvent e) { heard.add("hit " + e.getPlayer().getName()); }
+		@Override public void queueChatPostedEvent(AsyncChatEvent e) { heard.add("chat " + e.getPlayer().getName()); }
+		@Override public void queueProjectileHitEvent(ProjectileHitEvent e) {
+			heard.add("shot " + (e.getEntity().getShooter() instanceof Player p ? p.getName() : "nobody"));
+		}
+	}
+
+	private ClassicEventSession classicSession() throws IOException {
+		ClassicEventSession s = new ClassicEventSession(plugin, new FakeSocket());
+		s.setOrigin(new Location(world, 0, 0, 0));
+		plugin.sessions.add(s);
+		return s;
+	}
+
+	private void hitChatAndShoot(PlayerMock player) {
+		plugin.onPlayerInteract(new PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK,
+			new ItemStack(Material.IRON_SWORD), world.getBlockAt(1, 5, 1), BlockFace.UP));
+		AsyncChatEvent chat = mock(AsyncChatEvent.class);
+		when(chat.getPlayer()).thenReturn(player);
+		plugin.onChatPosted(chat);
+		plugin.onProjectileHit(shotBy(player));
+	}
+
+	private static ProjectileHitEvent shotBy(ProjectileSource shooter) {
+		Arrow arrow = mock(Arrow.class);
+		when(arrow.getShooter()).thenReturn(shooter);
+		ProjectileHitEvent event = mock(ProjectileHitEvent.class);
+		when(event.getEntity()).thenReturn(arrow);
+		return event;
+	}
+
+	@Test
+	void sandboxOn_hitsChatAndShots_reachOnlyTheirOwnPlayersSession() throws Exception {
+		YamlConfiguration cfg = new YamlConfiguration();
+		cfg.loadFromString("plots:\n  Alice: [0, 0, 0, 31, 15, 31]\n");
+		plugin.installPlots(PlotBounds.readPlots(cfg));
+		plugin.installPlayerTokens(Map.of("Alice", "alice-token"));
+		PlayerMock alice = server.addPlayer("Alice");
+		PlayerMock bob = server.addPlayer("Bob");
+		ClassicEventSession bound = classicSession();
+		ClassicEventSession unbound = classicSession();
+		bind(bound, "Alice,alice-token");
+
+		hitChatAndShoot(bob);
+		plugin.onProjectileHit(shotBy(null));
+		assertEquals(List.of(), bound.heard, "Bob's activity must not reach Alice's socket");
+		hitChatAndShoot(alice);
+		assertEquals(List.of("hit Alice", "chat Alice", "shot Alice"), bound.heard);
+		assertEquals(List.of(), unbound.heard, "an unbound classroom socket hears nobody");
+	}
+
+	@Test
+	void sandboxOff_hitsChatAndShots_stillReachEverySession() throws Exception {
+		server.addPlayer("Alice");
+		PlayerMock bob = server.addPlayer("Bob");
+		ClassicEventSession bound = classicSession();
+		ClassicEventSession unbound = classicSession();
+		bind(bound, "Alice");
+		hitChatAndShoot(bob);
+		List<String> all = List.of("hit Bob", "chat Bob", "shot Bob");
+		assertEquals(all, bound.heard, "classic mcpi scripts hear every player");
+		assertEquals(all, unbound.heard);
 	}
 
 	private static final class FakeSocket extends Socket {

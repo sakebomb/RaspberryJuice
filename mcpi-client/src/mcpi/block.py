@@ -2,7 +2,7 @@
 
 The ids are the pre-1.13 numeric ids the RaspberryJuice server bridges to modern
 ``BlockData`` via its legacy-id conversion, so ``block.GOLD_BLOCK.id == 41`` still works
-on Paper 26.2. A ``Block`` can be passed anywhere an id [and data] is expected.
+on modern Paper. A ``Block`` can be passed anywhere an id [and data] is expected.
 """
 
 from __future__ import annotations
