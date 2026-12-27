@@ -6,7 +6,7 @@ Paper / Java. Contributions of all sizes are welcome.
 
 ## Prerequisites
 
-- **JDK 25** — Paper 26.2 is compiled to Java 25 bytecode; the plugin will not build or
+- **JDK 25** — Paper 26.3 is compiled to Java 25 bytecode; the plugin will not build or
   load on an older JDK.
 - Git. **No system Maven** is needed — the repo ships a Maven Wrapper (`./mvnw`).
 
@@ -21,8 +21,8 @@ cd RaspberryJuice
 
 There's also an end-to-end check, `scripts/smoke_test.py`, that speaks the raw mcpi socket
 protocol against a live server (drop the jar into a Paper server's `plugins/`, start it,
-then `python3 scripts/smoke_test.py [host] [port]`). CI runs this automatically against a
-real Paper 26.2 server.
+then `python3 scripts/smoke_test.py [host] [port]`). CI runs this automatically against
+real Paper 26.2 and 26.3 servers.
 
 `e2e/classroom.mjs` goes further: it joins two bot players and checks the classroom sandbox
 in-game (plot fences, break/place protection, freeze, reset, teacher token). See
@@ -35,8 +35,8 @@ in-game (plot fences, break/place protection, freeze, reset, teacher token). See
 2. **Write a test** for behaviour changes. Bug fixes should include a regression test;
    protocol/command changes should be pinned by a characterization test.
 3. Keep changes focused — small PRs are much easier to review.
-4. **Open a PR** into `master`. CI (build + unit tests on JDK 25, a live Paper 26.2
-   smoke test, and the in-game classroom e2e) must be green before merge.
+4. **Open a PR** into `master`. CI (build + unit tests on JDK 25, live Paper smoke
+   tests, and the in-game classroom e2e) must be green before merge.
 
 ## Style
 

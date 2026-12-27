@@ -1,6 +1,6 @@
 # In-game e2e tests
 
-`classroom.mjs` checks the classroom sandbox (#18) on a live Paper 26.2 server. Unit tests
+`classroom.mjs` checks the classroom sandbox (#18) on a live Paper 26.3 server. Unit tests
 can't cover these behaviours, because MockBukkit doesn't place real blocks or run real players.
 
 The test boots Paper with the built plugin and a fresh flat world, with no operators. Two
@@ -34,7 +34,10 @@ Set `E2E_VERBOSE=1` to stream the server log.
 
 ## Why ViaVersion
 
-Mineflayer speaks Minecraft 26.1, and the server runs 26.2. `setup.sh` adds
-ViaVersion and ViaBackwards 5.12.0, pinned by SHA-512, so the bots can join. They exist only
+Mineflayer speaks Minecraft 26.1, and the server runs 26.3. `setup.sh` adds
+ViaVersion and ViaBackwards 5.13.2, pinned by SHA-512, so the bots can join. They exist only
 on this test server and are never shipped with the plugin. Remove them, and set
-`BOT_PROTOCOL_VERSION` in `lib/bots.mjs` to `26.2`, once Mineflayer supports 26.2.
+`BOT_PROTOCOL_VERSION` in `lib/bots.mjs` to `26.3`, once Mineflayer supports 26.3.
+
+Mineflayer must be 4.39.1 or later. Paper 26.3 disconnects older versions with
+`Invalid move player packet received`.

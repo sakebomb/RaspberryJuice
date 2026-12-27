@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetch the jars the in-game e2e test needs into e2e/.server (gitignored):
-#   - the latest Paper 26.2 build, checked against the SHA-256 the Paper API publishes;
+#   - the latest Paper 26.3 build, checked against the SHA-256 the Paper API publishes;
 #   - ViaVersion + ViaBackwards, pinned by SHA-512, so the 26.1 Mineflayer bots can join.
 #     They exist only on this test server and are never shipped with the plugin.
 #   - the plugin jar from target/ (run ./mvnw package first).
@@ -9,15 +9,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SERVER=.server
 UA="raspberryjuice-e2e/1.0"
-VIA_VERSION_URL="https://cdn.modrinth.com/data/P1OZGk5p/versions/FaishMnD/ViaVersion-5.12.0.jar"
-VIA_VERSION_SHA512="2dfe562109179f08685dc84a66aedf7c810592223b5287b6355ba1e741d1737d015ca0c444b4bc01e5db2a4b10549d5028bf2e3f3337219ded709e44b579a4d8"
-VIA_BACKWARDS_URL="https://cdn.modrinth.com/data/NpvuJQoq/versions/SxGhdsPK/ViaBackwards-5.12.0.jar"
-VIA_BACKWARDS_SHA512="dba076b3283eb5987e3d37a63b57802e7946cf8a2d3b6f68ff57ddbc4eb648e2084decd212fef2cd0cde5187bc6565959c31b496bfb38000e67e3ffab4c290b3"
+VIA_VERSION_URL="https://cdn.modrinth.com/data/P1OZGk5p/versions/kKCCUxhD/ViaVersion-5.13.2.jar"
+VIA_VERSION_SHA512="0d296ca31012ebe50d35c34a218be10291d1f670c7ae2b63a5adcb817fdb2607b0a6e3a880c6c7da3ce59e6ebfae5e8fc0649a0e5a8953046ecba3a4e1da0db2"
+VIA_BACKWARDS_URL="https://cdn.modrinth.com/data/NpvuJQoq/versions/dEwi3U1a/ViaBackwards-5.13.2.jar"
+VIA_BACKWARDS_SHA512="6ac2e023ece0e9b2d4a5400fe2ca48a899a5049b5a446e2bdcc0b4e3b9d5f7167b47e546f5ca755e54dbb3ae1265ecf85f75350c5da915bd7ff38fde3749c33b"
 
 mkdir -p "$SERVER/plugins"
 
 read -r paper_url paper_sha256 < <(curl -sf -H "User-Agent: $UA" \
-	"https://fill.papermc.io/v3/projects/paper/versions/26.2/builds/latest" \
+	"https://fill.papermc.io/v3/projects/paper/versions/26.3/builds/latest" \
 	| python3 -c "import sys,json; d=json.load(sys.stdin)['downloads']['server:default']; print(d['url'], d['checksums']['sha256'])")
 curl -sf -H "User-Agent: $UA" -o "$SERVER/paper.jar" "$paper_url"
 echo "$paper_sha256  $SERVER/paper.jar" | sha256sum -c -

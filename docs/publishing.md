@@ -38,7 +38,7 @@ upload for that one (`skip-existing`).
 3. Add the secret `HANGAR_API_KEY`, plus the variable `HANGAR_PROJECT` set to the project slug.
 
 To test the upload by hand: `HANGAR_API_KEY=… HANGAR_PROJECT=… scripts/hangar-publish.sh
-target/raspberryjuice-2.1.1.jar 2.1.1 26.2`.
+target/raspberryjuice-2.1.1.jar 2.1.1 26.2,26.3`.
 
 ### PyPI
 
@@ -66,14 +66,15 @@ GitHub Release step.
 
 ## Updating supported Minecraft versions
 
-`MC_VERSIONS` at the top of `release.yml` lists the versions a release is tested on. Change it
-when a release is verified on a new Minecraft version.
+`MC_VERSIONS` at the top of `release.yml` lists the versions a release is tested on, one per
+line. Change it, and the smoke-test matrix in `ci.yml`, when a release is verified on a new
+Minecraft version.
 
 ## Listing text
 
 **Name:** RaspberryJuice Reloaded
 
-**Summary:** Program Minecraft with Python. A maintained Paper 26.2 port of RaspberryJuice
+**Summary:** Program Minecraft with Python. A maintained Paper port of RaspberryJuice
 (the Minecraft Pi API), with a turtle agent, events and classroom mode.
 
 **Description:**
@@ -100,7 +101,7 @@ when a release is verified on a new Minecraft version.
 > protection and rate caps. Teachers can `/rj freeze`, `unfreeze` and `reset` students.
 > Optional auth tokens protect a shared server.
 >
-> **Requirements:** Paper 26.2 and Java 25. The plugin listens on `localhost:4711` by default.
+> **Requirements:** Paper 26.2 or 26.3, and Java 25. The plugin listens on `localhost:4711` by default.
 > Read SECURITY.md before you open it to a network.
 >
 > This is a maintained fork of [zhuowei/RaspberryJuice](https://github.com/zhuowei/RaspberryJuice),

@@ -9,6 +9,10 @@ All notable changes to this project are documented here. This project roughly fo
 - **Lesson scripts.** Four more runnable lessons in `client/examples/`: a pyramid (nested loops), a house (a function), a door toggled by hitting a gold block, and a reaction game that times a chat reply. (#17)
 - **Lesson plans.** Teacher notes for the eight scripts in `client/examples/`, in teaching order, in [`docs/lessons.md`](docs/lessons.md). (#17)
 
+### Changed
+- **Paper 26.3 is supported.** The plugin builds against 26.3, and CI smoke-tests it on live 26.2
+  and 26.3 servers. The released 2.1.1 jar also passes the in-game classroom test on 26.3.
+
 ## [2.1.1] — 2026-10-06
 
 The pre-announcement release: the first published to Modrinth, Hangar and PyPI.
