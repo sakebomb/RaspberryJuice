@@ -350,8 +350,15 @@ Script: `examples/pet_follows_you.py`
 
 **Idea.** Spawn a mob, keep its id, and in a loop tell it where you are now.
 
-**Run this one in Creative.** The pet is a zombie. In Survival it deals damage, and
-the script does not turn that off.
+**Run this one in Creative, at night.** The pet is a zombie. In Survival it deals
+damage, and the script does not turn that off. In daylight it burns, and Buddy is gone
+in under half a minute while the script keeps running. On Peaceful difficulty the
+game removes it right away. An operator can set both up in chat:
+
+```
+/time set night
+/difficulty easy
+```
 
 ```bash
 python examples/pet_follows_you.py
