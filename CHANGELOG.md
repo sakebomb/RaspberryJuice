@@ -14,6 +14,10 @@ All notable changes to this project are documented here. This project roughly fo
   `Fail` for an entity outside your plot,** as `getTile` and `getPos` already did. All seven still
   work on your own player anywhere. `entity.getEntities` and `entity.removeEntities` around such an
   entity also answer `Fail`. (#123)
+- **Plot protection by hand now works even when the plugin cannot open its port.** It used to stay off
+  for the whole run, although the log said the sandbox was on. (#132)
+- **`entity.getName` answers `Fail` for an unknown id.** It sent nothing, so the script waited until it
+  timed out. (#131)
 
 ## [3.0.0] — 2026-12-27
 

@@ -625,6 +625,7 @@ public class RemoteSession {
 		Entity e = plugin.getEntity(Integer.parseInt(args[0]));
 		if (e == null) {
 			plugin.getLogger().info("Player (or Entity) [" + args[0] + "] not found in entity.getName.");
+			send("Fail");
 		} else if (rejectEntityRead(e, "entity.getName")) {
 			return;
 		} else if (e instanceof Player) {

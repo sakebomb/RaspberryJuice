@@ -125,6 +125,13 @@ class RemoteSessionEntityCommandTest {
 		assertEquals("Fail", lastSent(s));
 	}
 
+	@Test
+	void entityGetName_sendsFail_whenEntityMissing() throws Exception {
+		RemoteSession s = session();
+		s.handleLine("entity.getName(987654)");
+		assertEquals(java.util.List.of("Fail"), s.drainSentForTest());
+	}
+
 	// ---- rotation asymmetry (the trap the refactor must not flatten) --------
 
 	@Test

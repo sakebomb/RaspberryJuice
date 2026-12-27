@@ -410,9 +410,10 @@ public class RaspberryJuicePlugin extends JavaPlugin implements Listener {
 			new Thread(serverThread).start();
 			getLogger().info("ThreadListener Started");
 		} catch (Exception e) {
-			e.printStackTrace();
-			getLogger().warning("Failed to start ThreadListener");
-			return;
+			// Keep going: the listeners below also protect classroom plots from edits by hand.
+			getLogger().log(java.util.logging.Level.WARNING, "Failed to start ThreadListener on "
+				+ hostname + ":" + port + ". Scripts cannot connect until the cause below is fixed "
+				+ "and the server restarts. Any configured plots are still protected from edits by hand.", e);
 		}
 		//register the events
 		getServer().getPluginManager().registerEvents(this, this);
